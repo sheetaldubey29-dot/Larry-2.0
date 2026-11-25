@@ -1,0 +1,15 @@
+# Install torch first from the CPU index (see README), then:
+numpy
+opencv-python
+pyyaml
+fastapi
+uvicorn[standard]
+ultralytics
+matplotlib
+pandas
+scikit-learn
+pytest
+httpx
+# hardware
+xarm
+hidapi

@@ -37,6 +37,7 @@ def create_app(runtime: LarryRuntime) -> FastAPI:
     app.state.runtime = runtime
     app.mount("/static", StaticFiles(directory=DASH), name="static")
     app.mount("/reports", StaticFiles(directory=REPORTS, check_dir=False), name="reports")
+    app.mount("/docs-files", StaticFiles(directory=ROOT / "docs", check_dir=False), name="docs")
 
     @app.get("/")
     def index():

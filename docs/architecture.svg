@@ -1,0 +1,145 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760" font-family="Bahnschrift, Segoe UI, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#8b9b4c"/>
+    </marker>
+    <marker id="ac" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#52c4d0"/>
+    </marker>
+    <marker id="aa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#e2a73b"/>
+    </marker>
+    <style>
+      .box{fill:#151815;stroke:#3a4236;stroke-width:1.2}
+      .grp{fill:none;stroke:#2c322a;stroke-dasharray:5 4}
+      .t{fill:#e3e8dc;font-size:14px;font-weight:600;letter-spacing:.04em}
+      .s{fill:#9aa393;font-size:11.5px}
+      .g{fill:#b2c665;font-size:11px;letter-spacing:.2em;font-weight:600}
+      .sim{fill:#e2a73b;font-size:10px;letter-spacing:.12em;font-weight:600}
+      .l{stroke:#8b9b4c;stroke-width:1.6;fill:none}
+      .lc{stroke:#52c4d0;stroke-width:1.6;fill:none}
+      .la{stroke:#e2a73b;stroke-width:1.6;fill:none;stroke-dasharray:6 4}
+      .lbl{fill:#7b8476;font-size:10.5px}
+    </style>
+  </defs>
+  <rect width="1200" height="760" fill="#0b0c0b"/>
+  <text x="30" y="38" fill="#e3e8dc" font-size="20" font-weight="700" letter-spacing=".18em">LARRY 2.0 · SYSTEM ARCHITECTURE</text>
+  <text x="30" y="58" class="s">Human-supervised EOD training robot · inert props only · vision is advisory, every motion needs operator approval</text>
+
+  <!-- operator -->
+  <rect x="30" y="90" width="1140" height="120" class="grp"/>
+  <text x="44" y="110" class="g">OPERATOR STATION (BROWSER)</text>
+  <rect x="50" y="122" width="250" height="74" class="box"/>
+  <text x="64" y="146" class="t">Monitoring dashboard</text>
+  <text x="64" y="165" class="s">camera + overlays, map, telemetry,</text>
+  <text x="64" y="181" class="s">diagnostics, model card, event log</text>
+  <rect x="320" y="122" width="250" height="74" class="box"/>
+  <text x="334" y="146" class="t">Supervision controls</text>
+  <text x="334" y="165" class="s">click-to-select · APPROVE / DENY</text>
+  <text x="334" y="181" class="s">resume · abort · E-STOP (Space)</text>
+  <rect x="590" y="122" width="250" height="74" class="box"/>
+  <text x="604" y="146" class="t">Manual jog mode</text>
+  <text x="604" y="165" class="s">per-joint ± jog, grip, home</text>
+  <text x="604" y="181" class="s">(baseline for the comparison)</text>
+  <rect x="860" y="122" width="290" height="74" class="box"/>
+  <text x="874" y="146" class="t">Trial recorder</text>
+  <text x="874" y="165" class="s">time · operator inputs · outcome</text>
+  <text x="874" y="181" class="s">→ data/trials/trials.csv (SIM / HW tagged)</text>
+
+  <!-- server -->
+  <rect x="30" y="240" width="1140" height="300" class="grp"/>
+  <text x="44" y="260" class="g">LARRY RUNTIME (PYTHON · FASTAPI · 2 THREADS)</text>
+  <rect x="50" y="272" width="260" height="56" class="box"/>
+  <text x="64" y="295" class="t">Web server</text>
+  <text x="64" y="313" class="s">WebSocket 10 Hz · MJPEG · REST</text>
+
+  <rect x="50" y="350" width="260" height="170" class="box"/>
+  <text x="64" y="374" class="t">Vision thread (12 fps)</text>
+  <text x="64" y="395" class="s">detector: YOLO11n (trained) or</text>
+  <text x="64" y="411" class="s">HSV colour baseline (team's original)</text>
+  <text x="64" y="432" class="s">tracker: confirm ≥3 of 5 frames +</text>
+  <text x="64" y="448" class="s">moving average + dead band (Paper 1)</text>
+  <text x="64" y="469" class="s">clue-card colour → suggested wire</text>
+  <text x="64" y="490" class="s">pixel → table cm (homography)</text>
+
+  <rect x="340" y="272" width="300" height="248" class="box"/>
+  <text x="354" y="296" class="t">Mission controller</text>
+  <text x="354" y="316" class="s">IDLE → AWAITING_APPROVAL → EXECUTING</text>
+  <text x="354" y="332" class="s">→ COMPLETE   (PAUSED / ABORTED / REJECTED)</text>
+  <text x="354" y="356" class="s">plan = IK waypoints, checked for reach</text>
+  <text x="354" y="372" class="s">and servo limits BEFORE approval:</text>
+  <text x="354" y="392" class="s">  approach → descend → close → pull</text>
+  <text x="354" y="408" class="s">  → lift → safe bin → release → home</text>
+  <text x="354" y="432" class="s">approval token, 10 s expiry</text>
+  <text x="354" y="452" class="s">kinematics: base yaw + 3 pitch joints,</text>
+  <text x="354" y="468" class="s">servo map from follow_demo.py (4.16 u/°)</text>
+
+  <rect x="670" y="272" width="250" height="248" class="box" stroke="#e2a73b"/>
+  <text x="684" y="296" class="t">Safety supervisor</text>
+  <text x="684" y="316" class="s">NOMINAL · SAFE_HOLD · ESTOP</text>
+  <text x="684" y="340" class="s">SAFE HOLD = freeze, KEEP GRIP (Paper 2)</text>
+  <text x="684" y="360" class="s">triggers:</text>
+  <text x="684" y="378" class="s">· operator heartbeat lost &gt; 1.5 s</text>
+  <text x="684" y="394" class="s">· target lost during approach</text>
+  <text x="684" y="410" class="s">· servo not reaching target (stall)</text>
+  <text x="684" y="426" class="s">· battery below critical</text>
+  <text x="684" y="450" class="s">E-STOP latched; explicit reset only</text>
+  <text x="684" y="470" class="s">resume / reset need a healthy link</text>
+
+  <rect x="950" y="272" width="200" height="120" class="box"/>
+  <text x="964" y="296" class="t">Control thread</text>
+  <text x="964" y="316" class="s">20 Hz loop</text>
+  <text x="964" y="334" class="s">read arm → FK tip</text>
+  <text x="964" y="350" class="s">safety check → mission</text>
+  <text x="964" y="366" class="s">tick → sim world update</text>
+  <rect x="950" y="410" width="200" height="110" class="box"/>
+  <text x="964" y="434" class="t">Event log + trials</text>
+  <text x="964" y="454" class="s">every subsystem logs</text>
+  <text x="964" y="470" class="s">timestamped events;</text>
+  <text x="964" y="486" class="s">trials CSV per run</text>
+
+  <!-- hardware -->
+  <rect x="30" y="570" width="560" height="170" class="grp"/>
+  <text x="44" y="590" class="g">HARDWARE (WHEN CONNECTED)</text>
+  <rect x="50" y="602" width="250" height="120" class="box"/>
+  <text x="64" y="626" class="t">xArm 5-DOF + gripper</text>
+  <text x="64" y="646" class="s">USB HID · xarm library</text>
+  <text x="64" y="662" class="s">bus servos report position</text>
+  <text x="64" y="678" class="s">+ battery voltage (measured)</text>
+  <text x="64" y="698" class="s">tools: hw_check · calibrate</text>
+  <rect x="320" y="602" width="250" height="120" class="box"/>
+  <text x="334" y="626" class="t">USB webcam</text>
+  <text x="334" y="646" class="s">overhead view of work area</text>
+  <text x="334" y="662" class="s">calibrated to table cm</text>
+  <text x="334" y="678" class="s">capture_real → labelling</text>
+  <text x="334" y="698" class="s">(laptop camera found; no arm cam yet)</text>
+
+  <rect x="610" y="570" width="560" height="170" class="grp" stroke="#5c4a22"/>
+  <text x="624" y="590" class="sim">SIMULATION (DEFAULT ON THIS PC)</text>
+  <rect x="630" y="602" width="250" height="120" class="box"/>
+  <text x="644" y="626" class="t">Simulated arm</text>
+  <text x="644" y="646" class="s">rate-limited servos, fault</text>
+  <text x="644" y="662" class="s">injection, synthetic battery</text>
+  <text x="644" y="678" class="s">and temperature</text>
+  <text x="644" y="698" class="sim">VALUES TAGGED SIM</text>
+  <rect x="900" y="602" width="250" height="120" class="box"/>
+  <text x="914" y="626" class="t">Simulated work cell</text>
+  <text x="914" y="646" class="s">rendered inert mock device:</text>
+  <text x="914" y="662" class="s">wires+tabs, switch, button, clue</text>
+  <text x="914" y="678" class="s">card, decoys · grasp/pull model</text>
+  <text x="914" y="698" class="sim">BUZZER / MADE-SAFE (TRAINING)</text>
+
+  <!-- arrows -->
+  <path d="M175 196 V272" class="lc" marker-end="url(#ac)" marker-start="url(#ac)"/>
+  <text x="182" y="236" class="lbl">telemetry ↑ · commands + heartbeat ↓</text>
+  <path d="M310 300 H340" class="l" marker-end="url(#a)"/>
+  <path d="M310 430 H340" class="l" marker-end="url(#a)"/>
+  <text x="312" y="424" class="lbl"> </text>
+  <path d="M640 400 H670" class="l" marker-end="url(#a)" marker-start="url(#a)"/>
+  <path d="M920 330 H950" class="l" marker-end="url(#a)"/>
+  <path d="M175 602 V520" class="l" marker-end="url(#a)" marker-start="url(#a)"/>
+  <path d="M445 602 V560 H180 V520" class="l" marker-end="url(#a)"/>
+  <path d="M755 602 V540 H490 V520" class="la" marker-end="url(#aa)" marker-start="url(#aa)"/>
+  <path d="M1025 602 V560 H250 V520" class="la" marker-end="url(#aa)"/>
+  <text x="760" y="556" class="lbl" fill="#e2a73b">same interfaces as hardware (ArmBackend / camera source)</text>
+</svg>

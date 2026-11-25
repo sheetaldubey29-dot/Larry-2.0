@@ -5,6 +5,11 @@ arm:
   backend: auto          # auto | xarm | sim   (auto = try the USB xArm, fall back to simulation)
   servo_units_per_deg: 4.16   # from follow_demo.py transformAngelAdaptArm (1000 units ~ 240 deg)
   home: {1: 500, 2: 500, 3: 500, 4: 500, 5: 500, 6: 500}
+  # Used when vision.mount = arm: the pose the arm returns to so its camera can
+  # see the whole work area. MEASURE: move the arm in Labspace until the camera
+  # sees the table, press Read Positions, and paste the six numbers here.
+  scan_pose: {1: 500, 2: 500, 3: 300, 4: 350, 5: 520, 6: 500}
+  scan_pose_tolerance: 20         # servo units; selection is only allowed within this
   # Servo roles, taken from the legacy scripts (speech_demo.py, follow_demo.py)
   servos:
     1: {name: gripper,     min: 0,   max: 1000}   # 0 = open, ~700-900 = closed
@@ -39,6 +44,10 @@ safety:
 
 vision:
   source: sim                    # sim | webcam
+  # overhead = camera fixed above the table (calibrate once)
+  # arm      = camera mounted on the arm: targets are only selected from
+  #            arm.scan_pose, and calibration must be done in that pose
+  mount: overhead
   webcam_index: 0
   width: 640
   height: 480

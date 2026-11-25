@@ -38,6 +38,8 @@ def main() -> None:
     ap.add_argument("--batch", type=int, default=16)
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--name", default="larry_yolo11n")
+    ap.add_argument("--out", default="models/larry_yolo.pt",
+                    help="where to copy the best weights (use a new name to keep the old model)")
     args = ap.parse_args()
 
     import torch
@@ -53,8 +55,9 @@ def main() -> None:
                 hsv_h=0.005, hsv_s=0.4, hsv_v=0.4, fliplr=0.5, mosaic=1.0)
     run_dir = ROOT / "runs" / args.name
     best = run_dir / "weights" / "best.pt"
-    (ROOT / "models").mkdir(exist_ok=True)
-    shutil.copy2(best, ROOT / "models" / "larry_yolo.pt")
+    out = Path(args.out) if Path(args.out).is_absolute() else ROOT / args.out
+    out.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(best, out)
     meta = {"args": vars(args), "train_seconds": round(time.time() - t0, 1), "git_commit": git_commit(),
             "python": sys.version.split()[0], "torch": torch.__version__, "ultralytics": ultralytics.__version__,
             "platform": platform.platform(), "processor": platform.processor(), "device": "cpu"}

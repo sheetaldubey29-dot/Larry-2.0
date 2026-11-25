@@ -3,6 +3,7 @@
     python -m larry                 # uses config/larry.yaml
     python -m larry --source webcam # real camera instead of the simulator
     python -m larry --arm sim       # force simulated arm
+    python -m larry --source webcam --cam 1 --weights models/larry_yolo_real.pt
 """
 from __future__ import annotations
 
@@ -22,6 +23,9 @@ def main() -> None:
     ap.add_argument("--source", choices=["sim", "webcam"])
     ap.add_argument("--arm", choices=["auto", "xarm", "sim"])
     ap.add_argument("--detector", choices=["auto", "yolo", "hsv"])
+    ap.add_argument("--weights", help="YOLO weights file, e.g. models/larry_yolo_real.pt")
+    ap.add_argument("--cam", type=int, help="webcam index (0 = built-in, 1 = first USB camera)")
+    ap.add_argument("--mount", choices=["overhead", "arm"], help="where the camera is mounted")
     ap.add_argument("--port", type=int)
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -32,6 +36,12 @@ def main() -> None:
         cfg["arm"]["backend"] = args.arm
     if args.detector:
         cfg["vision"]["detector"] = args.detector
+    if args.weights:
+        cfg["vision"]["weights"] = args.weights
+    if args.mount:
+        cfg["vision"]["mount"] = args.mount
+    if args.cam is not None:
+        cfg["vision"]["webcam_index"] = args.cam
     rt = LarryRuntime(cfg)
     app = create_app(rt)
     port = args.port or cfg["server"]["port"]

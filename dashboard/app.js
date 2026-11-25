@@ -135,6 +135,14 @@ function renderSupervision(s, m) {
   }).join("");
   if (ol.dataset.h !== html) { ol.innerHTML = html; ol.dataset.h = html; }
 
+  const armCam = tel.vision.mount === "arm";
+  $("scan-row").hidden = !armCam;
+  if (armCam) {
+    const at = tel.vision.at_scan_pose;
+    $("scan-state").innerHTML = at ? '<span class="c-ok">AT SCAN POSE · camera mapping valid</span>'
+                                   : '<span class="c-warn">NOT AT SCAN POSE · selection disabled</span>';
+    setDisabled("btn-scan", s.state !== "NOMINAL" || ["EXECUTING", "PAUSED"].includes(m.phase));
+  }
   setDisabled("btn-resume", s.state !== "SAFE_HOLD");
   setDisabled("btn-abort", !["EXECUTING", "PAUSED", "AWAITING_APPROVAL"].includes(m.phase));
   setDisabled("btn-reset-task", !["COMPLETE", "ABORTED", "REJECTED"].includes(m.phase));
@@ -157,7 +165,7 @@ const cam = { canvas: $("cam-overlay"), scale: 1, w: 640, h: 480 };
 function renderCamera(v, m, s) {
   const [fw, fh] = staticInfo ? staticInfo.frame : [640, 480];
   cam.w = fw; cam.h = fh;
-  $("cam-tag").textContent = v.source === "sim" ? "SIMULATED RENDER" : "WEBCAM 0";
+  $("cam-tag").textContent = (v.source === "sim" ? "SIMULATED RENDER" : "WEBCAM") + (v.mount === "arm" ? " · ARM-MOUNTED" : " · OVERHEAD");
   $("cam-tag").className = `tag ${v.source === "sim" ? "sim" : "olive"}`;
   $("cam-meta").textContent = `${fw}×${fh} · ${v.fps.toFixed(1)} FPS · FRAME ${v.frame_seq}`;
   const conf = v.tracks.filter((t) => t.confirmed).length;
@@ -542,6 +550,7 @@ $("btn-reset-task").onclick = () => send("reset_task");
 $("btn-approve").onclick = () => send("approve");
 $("btn-deny").onclick = () => send("deny");
 $("btn-grip").onclick = () => send("grip");
+$("btn-scan").onclick = () => send("scan_pose");
 $("btn-home").onclick = () => send("home");
 $("btn-trial-start").onclick = () => send("start_trial");
 $("btn-new-scene").onclick = () => send("new_scene");

@@ -105,6 +105,7 @@ tests/            pytest suite
 ```
 
 ## Documents
+- **[HARDWARE_GUIDE](docs/HARDWARE_GUIDE.md): connect the real arm and camera, build the prop, train on your own photos, publish on GitHub**
 - [ARCHITECTURE](docs/ARCHITECTURE.md): how it works, requirement mapping, feasibility, roadmap
 - [DECISIONS](docs/DECISIONS.md): architectural decisions and why
 - [MODEL_CARD](docs/MODEL_CARD.md): detector data, training, results and limitations

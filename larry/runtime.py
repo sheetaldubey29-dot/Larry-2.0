@@ -26,6 +26,7 @@ from .hardware import open_arm
 from .hardware.sim_arm import SimArm
 from .metrics.trials import TrialLogger
 from .sim.world import SimWorld
+from .vision.camera import open_camera
 from .vision.detection import HSVBaseline, dominant_colour, make_detector
 from .vision.tracker import Tracker
 
@@ -52,13 +53,23 @@ class LarryRuntime:
 
         v = cfg["vision"]
         self.source = v.get("source", "sim")
+        # Camera on the arm: the pixel->table mapping is only valid from the scan
+        # pose, so tasks start and end there and selection is refused elsewhere.
+        self.mount = v.get("mount", "overhead")
+        self.scan_pose = dict(cfg["arm"].get("scan_pose", cfg["arm"]["home"]))
+        self.scan_tol = int(cfg["arm"].get("scan_pose_tolerance", 20))
+        if self.mount == "arm":
+            self.mission.home = dict(self.scan_pose)
+            self.events.add("info", "VISION", "camera mount: ARM - targets are selected from the scan pose")
         self.world: SimWorld | None = None
         self.cap = None
         if self.source == "webcam":
-            self.cap = cv2.VideoCapture(int(v.get("webcam_index", 0)), cv2.CAP_DSHOW)
-            if not self.cap.isOpened():
+            self.cap, backend = open_camera(int(v.get("webcam_index", 0)))
+            if self.cap is None:
                 self.events.add("warn", "VISION", "webcam not available - falling back to simulated camera")
-                self.cap, self.source = None, "sim"
+                self.source = "sim"
+            else:
+                self.events.add("ok", "VISION", f"webcam {v.get('webcam_index', 0)} opened ({backend})")
         if self.source == "sim":
             self.world = SimWorld(self.calib, cfg["workspace"]["pull_distance_cm"])
         self.detectors = {"hsv": HSVBaseline()}
@@ -156,7 +167,9 @@ class LarryRuntime:
             self.sup.check(st, executing, self.mission.step_elapsed_ok())
             visible = None
             p = self.mission.plan
-            if p and p.target_track is not None:
+            # an arm camera moves with the arm, so the target legitimately leaves
+            # the view during the approach: skip the visibility rule then
+            if p and p.target_track is not None and self.mount != "arm":
                 tr = next((t for t in self.tracks if t.track_id == p.target_track), None)
                 visible = bool(tr and tr.missed == 0)
             self.mission.tick(self.arm, st, visible)
@@ -205,6 +218,11 @@ class LarryRuntime:
                                           f"in {t.duration_s:.1f}s with {t.operator_inputs} operator inputs")
 
     # ------------------------------------------------------------ helpers
+    def at_scan_pose(self) -> bool:
+        pos = {s.servo_id: s.position for s in self._status.servos}
+        return all(pos.get(sid) is not None and abs(pos[sid] - val) <= self.scan_tol
+                   for sid, val in self.scan_pose.items() if sid in (3, 4, 5, 6))
+
     def _track_xy(self, tr):
         u, v = tr.centre
         return self.calib.pixel_to_table(u, v)
@@ -260,6 +278,8 @@ class LarryRuntime:
                     return {"ok": False, "error": "no such track"}
                 if not tr.confirmed:
                     return {"ok": False, "error": "track not confirmed yet"}
+                if self.mount == "arm" and not self.at_scan_pose():
+                    return {"ok": False, "error": "arm camera: move to SCAN POSE first"}
                 self.trials.count_input()
                 return {"ok": self.mission.select(tr.cls, self._track_xy(tr), tr.track_id)}
             if cmd == "approve":
@@ -274,6 +294,15 @@ class LarryRuntime:
                 return {"ok": True}
             if cmd in ("jog", "grip", "home"):
                 return self._manual(cmd, msg)
+            if cmd == "scan_pose":
+                if not self.sup.motion_allowed or self.mission.phase in (EXECUTING, PAUSED):
+                    return {"ok": False, "error": "motion not allowed"}
+                self.trials.count_input()
+                pose = dict(self.scan_pose)
+                pose.pop(1, None)            # keep whatever the gripper is holding
+                self.arm.move(pose, 1500)
+                self.events.add("info", "OPERATOR", "moving to scan pose")
+                return {"ok": True}
             if cmd == "new_scene":
                 if self.world is None or self.trials.current or self.mission.phase in (EXECUTING, PAUSED):
                     return {"ok": False, "error": "busy or no simulator"}
@@ -290,7 +319,7 @@ class LarryRuntime:
                     self.world.new_scene(int(msg.get("seed", int(time.time() * 1000) % 1_000_000)))
                     self.tracker.reset()
                     self.mission.reset()
-                self.arm.move(dict(self.cfg["arm"]["home"]), 1200)
+                self.arm.move(dict(self.scan_pose if self.mount == "arm" else self.cfg["arm"]["home"]), 1200)
                 t = self.trials.start(self.mode, self.platform, self.world.seed if self.world else None)
                 self.events.add("info", "TRIAL", f"trial {t.trial_id} started ({self.mode}, {self.platform})")
                 return {"ok": True}
@@ -359,6 +388,7 @@ class LarryRuntime:
                 "mission": self.mission.snapshot(),
                 "vision": {
                     "source": self.source, "detector": self.detector_name,
+                    "mount": self.mount, "at_scan_pose": self.at_scan_pose(),
                     "detectors": list(self.detectors), "det_ms": round(self.det_ms, 1),
                     "fps": round(self.vision_hz, 1), "frame_seq": self.frame_seq,
                     "tracks": tracks, "clue_colour": self.clue_colour, "suggestion": self.suggestion(),

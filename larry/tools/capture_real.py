@@ -17,6 +17,7 @@ from pathlib import Path
 import cv2
 
 from ..config import load_config, resolve
+from ..vision.camera import open_camera
 
 
 def main() -> None:
@@ -26,9 +27,9 @@ def main() -> None:
     cfg = load_config()
     out = resolve(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    cap = cv2.VideoCapture(int(cfg["vision"].get("webcam_index", 0)), cv2.CAP_DSHOW)
-    if not cap.isOpened():
-        raise SystemExit("No webcam found.")
+    cap, _ = open_camera(int(cfg["vision"].get("webcam_index", 0)))
+    if cap is None:
+        raise SystemExit("No webcam found (try webcam_index 1 in config/larry.yaml for a USB camera).")
     n = len(list(out.glob("*.jpg")))
     while True:
         ok, frame = cap.read()

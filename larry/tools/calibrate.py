@@ -18,13 +18,14 @@ import cv2
 
 from ..config import load_config, resolve
 from ..control.calibration import Calibration
+from ..vision.camera import open_camera
 
 
 def main() -> None:
     cfg = load_config()
-    cap = cv2.VideoCapture(int(cfg["vision"].get("webcam_index", 0)), cv2.CAP_DSHOW)
-    if not cap.isOpened():
-        sys.exit("No webcam found.")
+    cap, _ = open_camera(int(cfg["vision"].get("webcam_index", 0)))
+    if cap is None:
+        sys.exit("No webcam found (try webcam_index 1 in config/larry.yaml for a USB camera).")
     pixels, table = [], []
     click = {}
 

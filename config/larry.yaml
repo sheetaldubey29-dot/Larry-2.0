@@ -1,0 +1,62 @@
+# Larry 2.0 runtime configuration.
+# Values marked "MEASURE" are placeholders that must be measured on the real arm.
+
+arm:
+  backend: auto          # auto | xarm | sim   (auto = try the USB xArm, fall back to simulation)
+  servo_units_per_deg: 4.16   # from follow_demo.py transformAngelAdaptArm (1000 units ~ 240 deg)
+  home: {1: 500, 2: 500, 3: 500, 4: 500, 5: 500, 6: 500}
+  # Servo roles, taken from the legacy scripts (speech_demo.py, follow_demo.py)
+  servos:
+    1: {name: gripper,     min: 0,   max: 1000}   # 0 = open, ~700-900 = closed
+    2: {name: wrist_rot,   min: 0,   max: 1000}
+    3: {name: wrist_pitch, min: 60,  max: 1000}   # follow_demo lower bound 60
+    4: {name: elbow,       min: 0,   max: 1000}
+    5: {name: shoulder,    min: 125, max: 875}    # +-90 deg around 500
+    6: {name: base,        min: 0,   max: 1000}
+  gripper_open: 0
+  gripper_closed: 750    # MEASURE: legacy code uses 700-900
+  max_units_per_s: 900   # sim servo slew rate
+  # Link lengths in cm. Defaults are Hiwonder ArmIK values for this arm family. MEASURE on Larry.
+  links_cm: {base: 6.10, upper: 10.16, fore: 9.64, tool: 16.65}
+  joint_invert: {3: false, 4: false, 5: false, 6: false}  # flip if a joint moves the wrong way
+  base_servo_kgcm: 25.0          # from the Larry 2.0 doc
+  arm_self_moment_kgcm: 4.0      # MEASURE: arm's own weight x lever arm at full reach
+
+control:
+  loop_hz: 20
+  target_filter_window: 5        # moving-average window (Paper 1)
+  target_deadband_px: 6          # ignore target jitter smaller than this (Paper 1)
+  jog_step_units: 25
+
+safety:
+  link_timeout_s: 1.5            # no operator heartbeat -> SAFE HOLD (Paper 2 fallback)
+  target_lost_frames: 15         # target missing this many frames while executing -> SAFE HOLD
+  approval_ttl_s: 10.0           # an approval expires if not used
+  battery_warn_v: 7.0            # 2S pack: MEASURE for Larry's pack
+  battery_critical_v: 6.6
+  position_error_units: 120      # commanded vs measured mismatch that counts as a fault
+  position_error_s: 1.5
+
+vision:
+  source: sim                    # sim | webcam
+  webcam_index: 0
+  width: 640
+  height: 480
+  fps: 12
+  detector: auto                 # auto | yolo | hsv  (auto = yolo if weights exist else hsv)
+  weights: models/larry_yolo.pt
+  conf_threshold: 0.35
+  confirm_frames: 3              # detection must persist this many of the last 5 frames
+
+workspace:
+  # Pixel (u,v) -> table (x,y) cm calibration. The sim camera uses this default.
+  # For the real camera run: python -m larry.tools.calibrate
+  calibration_file: config/calibration.json
+  table_z_cm: 0.0
+  approach_height_cm: 6.0
+  pull_distance_cm: 4.0
+  safe_bin_xy_cm: [-14.0, 14.0]
+
+server:
+  host: 127.0.0.1
+  port: 8765

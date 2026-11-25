@@ -1,0 +1,387 @@
+"""Larry runtime: ties together arm, vision, safety, mission and trial logging.
+
+Two threads:
+  control  (cfg control.loop_hz) - arm stepping, safety checks, mission state machine
+  vision   (cfg vision.fps)      - camera/sim frame, detection, tracking
+"""
+from __future__ import annotations
+
+import logging
+import math
+import threading
+import time
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+from .config import ROOT, resolve
+from .control.calibration import Calibration
+from .control.kinematics import ArmKinematics
+from .control.mission import ABORTED, AWAITING_APPROVAL, COMPLETE, EXECUTING, IDLE, PAUSED, MissionController
+from .control.payload import payload_table
+from .control.safety import ESTOP, Supervisor
+from .events import EventLog
+from .hardware import open_arm
+from .hardware.sim_arm import SimArm
+from .metrics.trials import TrialLogger
+from .sim.world import SimWorld
+from .vision.detection import HSVBaseline, dominant_colour, make_detector
+from .vision.tracker import Tracker
+
+log = logging.getLogger(__name__)
+
+
+class LarryRuntime:
+    def __init__(self, cfg: dict, start: bool = True, trials_path: Path | None = None):
+        self.cfg = cfg
+        self.events = EventLog()
+        self.t_start = time.time()
+        self.lock = threading.RLock()
+
+        self.arm = open_arm(cfg)
+        self.platform = "hardware" if self.arm.kind == "xarm" else "sim"
+        self.events.add("info", "ARM", f"arm backend: {self.arm.kind}"
+                        + ("" if self.arm.kind == "xarm" else " (xArm not detected on USB - SIMULATED arm)"))
+        self.kin = ArmKinematics(cfg)
+        self.calib = Calibration.load(resolve(cfg["workspace"]["calibration_file"]))
+        self.sup = Supervisor(cfg, self.events)
+        self.mission = MissionController(cfg, self.kin, self.sup, self.events)
+        self.trials = TrialLogger(trials_path or ROOT / "data" / "trials" / "trials.csv")
+        self.mode = "assisted"
+
+        v = cfg["vision"]
+        self.source = v.get("source", "sim")
+        self.world: SimWorld | None = None
+        self.cap = None
+        if self.source == "webcam":
+            self.cap = cv2.VideoCapture(int(v.get("webcam_index", 0)), cv2.CAP_DSHOW)
+            if not self.cap.isOpened():
+                self.events.add("warn", "VISION", "webcam not available - falling back to simulated camera")
+                self.cap, self.source = None, "sim"
+        if self.source == "sim":
+            self.world = SimWorld(self.calib, cfg["workspace"]["pull_distance_cm"])
+        self.detectors = {"hsv": HSVBaseline()}
+        try:
+            det = make_detector(cfg, ROOT)
+            self.detectors[det.name] = det
+            self.detector_name = det.name
+        except Exception as exc:  # weights missing / ultralytics import error
+            self.events.add("warn", "VISION", f"YOLO unavailable ({exc}); using HSV baseline")
+            self.detector_name = "hsv"
+        self.events.add("info", "VISION", f"camera: {self.source}  detector: {self.detector_name}")
+        self.tracker = Tracker(v.get("target_filter_window", cfg["control"]["target_filter_window"]),
+                               cfg["control"]["target_deadband_px"], v.get("confirm_frames", 3))
+        self.tracks = []
+        self.frame_jpeg: bytes | None = None
+        self.frame_seq = 0
+        self.clue_colour: str | None = None
+        self.det_ms = 0.0
+        self.vision_hz = 0.0
+        self.control_hz = 0.0
+        self.control_ms = 0.0
+        self.tip_cm = None
+        self.joint_angles = None
+        self.gripper_closed = False
+        self._status = self.arm.status()
+        self._running = False
+        self._threads: list[threading.Thread] = []
+        if start:
+            self.start()
+
+    # ------------------------------------------------------------ threads
+    def start(self) -> None:
+        self._running = True
+        for fn, name in ((self._control_loop, "control"), (self._vision_loop, "vision")):
+            t = threading.Thread(target=fn, name=name, daemon=True)
+            t.start()
+            self._threads.append(t)
+
+    def stop(self) -> None:
+        self._running = False
+        for t in self._threads:
+            t.join(timeout=2)
+        if self.cap is not None:
+            self.cap.release()
+        self.arm.close()
+
+    def _control_loop(self) -> None:
+        period = 1.0 / float(self.cfg["control"]["loop_hz"])
+        last = time.perf_counter()
+        while self._running:
+            t0 = time.perf_counter()
+            dt = t0 - last
+            last = t0
+            try:
+                self.control_step(dt)
+            except Exception:
+                log.exception("control step failed")
+                self.sup.safe_hold("control loop exception")
+            self.control_ms = (time.perf_counter() - t0) * 1000
+            self.control_hz = 0.9 * self.control_hz + 0.1 * (1.0 / max(dt, 1e-3))
+            time.sleep(max(0.0, period - (time.perf_counter() - t0)))
+
+    def _vision_loop(self) -> None:
+        period = 1.0 / float(self.cfg["vision"]["fps"])
+        last = time.perf_counter()
+        while self._running:
+            t0 = time.perf_counter()
+            try:
+                self.vision_step()
+            except Exception:
+                log.exception("vision step failed")
+            dt = time.perf_counter() - last
+            last = time.perf_counter()
+            self.vision_hz = 0.9 * self.vision_hz + 0.1 * (1.0 / max(dt, 1e-3))
+            time.sleep(max(0.0, period - (time.perf_counter() - t0)))
+
+    # ------------------------------------------------------------ steps
+    def control_step(self, dt: float) -> None:
+        with self.lock:
+            self.arm.step(dt)
+            st = self.arm.status()
+            self._status = st
+            pos = {s.servo_id: s.position for s in st.servos}
+            ja = self.kin.from_servos(pos)
+            self.joint_angles = ja
+            self.tip_cm = self.kin.forward(ja) if ja else None
+            g = pos.get(1)
+            # home pose has the gripper at 500 (half open) - count only >80% of 'closed' as closed
+            thr = self.cfg["arm"]["gripper_open"] + 0.8 * (self.cfg["arm"]["gripper_closed"] - self.cfg["arm"]["gripper_open"])
+            self.gripper_closed = g is not None and g > thr
+            if self.world is not None:
+                for msg in self.world.update(self.tip_cm, self.gripper_closed):
+                    self.events.add("ok" if "SAFE" in msg else ("alert" if "BUZZER" in msg else "info"), "SIM", msg)
+            executing = self.mission.phase == EXECUTING
+            self.sup.check(st, executing, self.mission.step_elapsed_ok())
+            visible = None
+            p = self.mission.plan
+            if p and p.target_track is not None:
+                tr = next((t for t in self.tracks if t.track_id == p.target_track), None)
+                visible = bool(tr and tr.missed == 0)
+            self.mission.tick(self.arm, st, visible)
+            self._auto_finish_trial()
+
+    def vision_step(self) -> None:
+        if self.world is not None:
+            with self.lock:
+                frame = self.world.render()
+        else:
+            ok, frame = self.cap.read()
+            if not ok:
+                return
+            frame = cv2.resize(frame, (self.cfg["vision"]["width"], self.cfg["vision"]["height"]))
+        det = self.detectors[self.detector_name]
+        dets = det.detect(frame)
+        self.det_ms = det.last_ms
+        clue = next((d for d in sorted(dets, key=lambda d: -d.conf) if d.cls == "clue_card"), None)
+        clue_colour = dominant_colour(frame, clue.box) if clue else None
+        ok, enc = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
+        with self.lock:
+            self.tracks = self.tracker.update(dets)
+            self.clue_colour = clue_colour
+            if ok:
+                self.frame_jpeg = enc.tobytes()
+                self.frame_seq += 1
+
+    def _auto_finish_trial(self) -> None:
+        t = self.trials.current
+        if not t:
+            return
+        if self.sup.state == ESTOP:
+            self._finish_trial("estop")
+        elif self.world is not None and self.world.prop.outcome:
+            self._finish_trial(self.world.prop.outcome, self.world.prop.pulled[0] if self.world.prop.pulled else None)
+        elif self.mission.phase == ABORTED:
+            self._finish_trial("aborted")
+        elif self.mission.phase == COMPLETE and self.world is not None and not self.world.prop.pulled:
+            self._finish_trial("no_pull", notes=self.mission.plan.target_cls if self.mission.plan else "")
+
+    def _finish_trial(self, outcome: str, target: str | None = None, notes: str = "") -> None:
+        t = self.trials.finish(outcome, target, notes)
+        if t:
+            lvl = "ok" if outcome == "made_safe" else "warn"
+            self.events.add(lvl, "TRIAL", f"trial {t.trial_id} ({t.mode}, {t.platform}) ended: {outcome} "
+                                          f"in {t.duration_s:.1f}s with {t.operator_inputs} operator inputs")
+
+    # ------------------------------------------------------------ helpers
+    def _track_xy(self, tr):
+        u, v = tr.centre
+        return self.calib.pixel_to_table(u, v)
+
+    def suggestion(self) -> dict | None:
+        """Training-prop rule: clue card colour -> wire to pull. Suggestion only."""
+        if not self.clue_colour:
+            return None
+        cls = f"tab_{self.clue_colour}"
+        cands = [t for t in self.tracks if t.cls == cls and t.confirmed]
+        if not cands:
+            return {"colour": self.clue_colour, "track_id": None, "reason": f"clue card reads {self.clue_colour}; no confirmed {cls} track"}
+        best = max(cands, key=lambda t: t.conf)
+        return {"colour": self.clue_colour, "track_id": best.track_id, "reason": f"clue card reads {self.clue_colour}"}
+
+    # ------------------------------------------------------------ commands
+    def command(self, msg: dict) -> dict:
+        cmd = msg.get("cmd")
+        with self.lock:
+            if cmd == "heartbeat":
+                self.sup.heartbeat()
+                return {"ok": True}
+            if cmd == "estop":
+                self.sup.estop(msg.get("reason", "operator E-STOP"))
+                self.arm.hold()
+                return {"ok": True}
+            if cmd == "reset_estop":
+                return {"ok": self.sup.reset_estop()}
+            if cmd == "resume":
+                return {"ok": self.sup.resume()}
+            if cmd == "abort":
+                self.mission.abort(self.arm)
+                return {"ok": True}
+            if cmd == "set_mode":
+                if self.mission.phase in (EXECUTING, PAUSED) or self.trials.current:
+                    return {"ok": False, "error": "busy"}
+                self.mode = "manual" if msg.get("mode") == "manual" else "assisted"
+                self.events.add("info", "OPERATOR", f"control mode: {self.mode.upper()}")
+                return {"ok": True}
+            if cmd == "set_detector":
+                name = msg.get("name")
+                if name in self.detectors:
+                    self.detector_name = name
+                    self.tracker.reset()
+                    self.events.add("info", "VISION", f"detector switched to {name}")
+                    return {"ok": True}
+                return {"ok": False, "error": "unknown detector"}
+            if cmd == "select":
+                if self.mode != "assisted":
+                    return {"ok": False, "error": "select is for ASSISTED mode"}
+                tr = next((t for t in self.tracks if t.track_id == msg.get("track_id")), None)
+                if not tr:
+                    return {"ok": False, "error": "no such track"}
+                if not tr.confirmed:
+                    return {"ok": False, "error": "track not confirmed yet"}
+                self.trials.count_input()
+                return {"ok": self.mission.select(tr.cls, self._track_xy(tr), tr.track_id)}
+            if cmd == "approve":
+                self.trials.count_input()
+                return {"ok": self.mission.approve(self.arm)}
+            if cmd == "deny":
+                self.trials.count_input()
+                self.mission.deny()
+                return {"ok": True}
+            if cmd == "reset_task":
+                self.mission.reset()
+                return {"ok": True}
+            if cmd in ("jog", "grip", "home"):
+                return self._manual(cmd, msg)
+            if cmd == "new_scene":
+                if self.world is None or self.trials.current or self.mission.phase in (EXECUTING, PAUSED):
+                    return {"ok": False, "error": "busy or no simulator"}
+                self.world.new_scene(int(msg.get("seed", int(time.time()) % 100000)))
+                self.tracker.reset()
+                self.mission.reset()
+                self.events.add("info", "SIM", f"new mock-device scene (seed {self.world.seed})")
+                return {"ok": True}
+            if cmd == "start_trial":
+                if self.trials.current:
+                    return {"ok": False, "error": "trial already running"}
+                if self.world is not None:
+                    self.world.new_scene(int(time.time() * 1000) % 1_000_000)
+                    self.tracker.reset()
+                    self.mission.reset()
+                self.arm.move(dict(self.cfg["arm"]["home"]), 1200)
+                t = self.trials.start(self.mode, self.platform, self.world.seed if self.world else None)
+                self.events.add("info", "TRIAL", f"trial {t.trial_id} started ({self.mode}, {self.platform})")
+                return {"ok": True}
+            if cmd == "end_trial":
+                self._finish_trial(msg.get("outcome", "aborted"), notes=msg.get("notes", "operator ended"))
+                return {"ok": True}
+            if cmd == "inject_fault":
+                if isinstance(self.arm, SimArm):
+                    sid = msg.get("servo")
+                    self.arm.inject_fault(int(sid) if sid else None)
+                    self.events.add("warn", "SIM", f"fault injection: {'servo ' + str(sid) + ' stalled' if sid else 'cleared'}")
+                    return {"ok": True}
+                return {"ok": False, "error": "fault injection is simulator-only"}
+        return {"ok": False, "error": f"unknown command {cmd}"}
+
+    def _manual(self, cmd: str, msg: dict) -> dict:
+        if self.mode != "manual":
+            return {"ok": False, "error": "manual controls require MANUAL mode"}
+        if not self.sup.motion_allowed or self.mission.phase in (EXECUTING, PAUSED):
+            return {"ok": False, "error": "motion not allowed"}
+        self.trials.count_input()
+        if cmd == "home":
+            self.arm.move(dict(self.cfg["arm"]["home"]), 1500)
+        elif cmd == "grip":
+            g = self.cfg["arm"]["gripper_open"] if self.gripper_closed else self.cfg["arm"]["gripper_closed"]
+            self.arm.move({1: g}, 500)
+        else:
+            sid = int(msg["servo"])
+            step = int(msg.get("delta", self.cfg["control"]["jog_step_units"]))
+            cur = self.arm.targets[sid]
+            self.arm.move({sid: cur + step}, 250)
+        return {"ok": True}
+
+    # ------------------------------------------------------------ telemetry
+    def telemetry(self) -> dict:
+        with self.lock:
+            st = self._status
+            tracks = []
+            for t in self.tracks:
+                if t.missed > 3:
+                    continue
+                x, y = self._track_xy(t)
+                tracks.append({
+                    "id": t.track_id, "cls": t.cls, "conf": round(t.conf, 3), "confirmed": t.confirmed,
+                    "box": [round(v, 1) for v in t.box], "centre": [round(v, 1) for v in t.centre],
+                    "xy_cm": [round(x, 1), round(y, 1)],
+                    "reachable": self.kin.solve_any(x, y, 1.0) is not None,
+                })
+            ja = self.joint_angles
+            pts = self.kin.joint_points(ja) if ja else []
+            return {
+                "t": time.time(),
+                "uptime_s": round(time.time() - self.t_start, 1),
+                "platform": self.platform,
+                "mode": self.mode,
+                "arm": {
+                    "kind": st.kind, "connected": st.connected, "moving": st.moving, "error": st.error,
+                    "servos": [s.__dict__ for s in st.servos],
+                    "power": None if not st.power else st.power.__dict__,
+                    "tip_cm": None if not self.tip_cm else [round(v, 1) for v in self.tip_cm],
+                    "gripper_closed": self.gripper_closed,
+                    "joint_points_cm": [[round(c, 2) for c in p] for p in pts],
+                    "angles": None if not ja else {k: round(v, 1) for k, v in ja.__dict__.items()},
+                },
+                "safety": self.sup.snapshot(),
+                "mission": self.mission.snapshot(),
+                "vision": {
+                    "source": self.source, "detector": self.detector_name,
+                    "detectors": list(self.detectors), "det_ms": round(self.det_ms, 1),
+                    "fps": round(self.vision_hz, 1), "frame_seq": self.frame_seq,
+                    "tracks": tracks, "clue_colour": self.clue_colour, "suggestion": self.suggestion(),
+                },
+                "sim": None if not self.world else {
+                    "seed": self.world.seed, "held": self.world.held,
+                    "outcome": self.world.prop.outcome, "pulled": self.world.prop.pulled,
+                    "tip_px": None if not self.world.tip_px else [round(v, 1) for v in self.world.tip_px],
+                },
+                "trial": None if not self.trials.current else {
+                    **self.trials.current.__dict__, "elapsed_s": round(time.time() - self.trials.current.started, 1)},
+                "loop": {"control_hz": round(self.control_hz, 1), "control_ms": round(self.control_ms, 2),
+                         "vision_hz": round(self.vision_hz, 1)},
+            }
+
+    def static_info(self) -> dict:
+        return {
+            "payload": payload_table(self.cfg),
+            "reach_cm": round(self.kin.reach_cm(), 1),
+            "links_cm": self.cfg["arm"]["links_cm"],
+            "servos": self.cfg["arm"]["servos"],
+            "calibration": {"source": self.calib.source, "pixels": self.calib.pixels, "table_cm": self.calib.table,
+                            "reprojection_error_cm": round(self.calib.reprojection_error_cm(), 3)},
+            "workspace": self.cfg["workspace"],
+            "safety": self.cfg["safety"],
+            "frame": [self.cfg["vision"]["width"], self.cfg["vision"]["height"]],
+        }

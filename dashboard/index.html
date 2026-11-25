@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LARRY 2.0 · Control Station</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" class="mark" aria-hidden="true"><path d="M4 26 L16 4 L28 26 Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 20 H22" stroke="currentColor" stroke-width="2"/><circle cx="16" cy="15" r="2" fill="currentColor"/></svg>
+    <div>
+      <div class="brand-title">LARRY 2.0</div>
+      <div class="brand-sub">GUARDIAN AUTONOMOUS · EOD TRAINING CONTROL STATION</div>
+    </div>
+  </div>
+  <div class="tb-fields">
+    <div class="tb-field"><span class="k">UPTIME</span><span class="v mono" id="tb-uptime">--:--:--</span></div>
+    <div class="tb-field"><span class="k">SYSTEM TIME</span><span class="v mono" id="tb-clock">--:--:--</span></div>
+    <div class="tb-field"><span class="k">OPERATOR LINK</span><span class="v mono" id="tb-link"><i class="dot"></i>—</span></div>
+    <div class="tb-field"><span class="k">ARM</span><span class="v" id="tb-arm">—</span></div>
+    <div class="tb-field"><span class="k">CAMERA</span><span class="v" id="tb-cam">—</span></div>
+    <div class="tb-field"><span class="k">DETECTOR</span><span class="v" id="tb-det">—</span></div>
+  </div>
+  <div class="tb-right">
+    <div class="state-pill" id="tb-state">CONNECTING</div>
+    <button class="estop" id="btn-estop" title="Emergency stop (Space)">E-STOP</button>
+  </div>
+</header>
+
+<div class="banner" id="sim-banner" hidden>
+  <b>SIMULATION</b> <span id="sim-banner-text"></span>
+</div>
+
+<main class="grid">
+  <!-- ============================ LEFT: SUPERVISION ============================ -->
+  <section class="panel" id="p-supervision" style="grid-area: sup">
+    <h2>Supervision<span class="tag">HUMAN-IN-THE-LOOP</span></h2>
+    <div class="seg" id="mode-seg">
+      <button data-mode="assisted">ASSISTED · CLICK-TO-ACT</button>
+      <button data-mode="manual">MANUAL · JOINT JOG</button>
+    </div>
+    <div class="kv-grid">
+      <div class="kv"><span>SUPERVISOR</span><b id="sv-state">—</b></div>
+      <div class="kv"><span>TASK PHASE</span><b id="sv-phase">—</b></div>
+      <div class="kv wide"><span>REASON</span><b id="sv-reason" class="dim">—</b></div>
+    </div>
+    <div class="target-card" id="sv-target">
+      <div class="dim small">NO TARGET SELECTED — click a confirmed detection in the camera view</div>
+    </div>
+    <div class="approve" id="sv-approve" hidden>
+      <div class="approve-head"><span>OPERATOR APPROVAL REQUIRED</span><span class="mono" id="sv-ttl">—</span></div>
+      <div class="ttl-bar"><i id="sv-ttl-bar"></i></div>
+      <div class="btn-row">
+        <button class="btn primary" id="btn-approve">APPROVE PLAN</button>
+        <button class="btn" id="btn-deny">DENY</button>
+      </div>
+    </div>
+    <ol class="steps" id="sv-steps"></ol>
+    <div class="btn-row">
+      <button class="btn amber" id="btn-resume">RESUME</button>
+      <button class="btn" id="btn-abort">ABORT · RETREAT</button>
+      <button class="btn" id="btn-reset-task">CLEAR TASK</button>
+    </div>
+    <div class="btn-row">
+      <button class="btn red-outline" id="btn-reset-estop">RESET E-STOP</button>
+    </div>
+  </section>
+
+  <section class="panel" id="p-trial" style="grid-area: trial">
+    <h2>Trial Recorder<span class="tag" id="trial-plat">—</span></h2>
+    <div class="trial-live">
+      <div><span class="k">ACTIVE TRIAL</span><b class="mono big" id="tr-id">—</b></div>
+      <div><span class="k">ELAPSED</span><b class="mono big" id="tr-elapsed">00.0 s</b></div>
+      <div><span class="k">OPERATOR INPUTS</span><b class="mono big" id="tr-inputs">0</b></div>
+    </div>
+    <div class="btn-row">
+      <button class="btn primary" id="btn-trial-start">START TRIAL</button>
+      <button class="btn" id="btn-new-scene" title="Simulator only">NEW SCENE</button>
+    </div>
+    <div class="btn-row" id="trial-end-row">
+      <button class="btn small" data-outcome="made_safe">END: MADE SAFE</button>
+      <button class="btn small" data-outcome="buzzer">END: BUZZER</button>
+      <button class="btn small" data-outcome="aborted">END: ABORT</button>
+    </div>
+    <p class="note">In the simulator, trials end automatically when a wire is pulled. On hardware, the operator records the outcome.</p>
+  </section>
+
+  <!-- ============================ CENTRE: CAMERA ============================ -->
+  <section class="panel cam-panel" style="grid-area: cam">
+    <h2>Optical Feed<span class="tag" id="cam-tag">—</span><span class="spacer"></span><span class="mono dim small" id="cam-meta">—</span></h2>
+    <div class="cam-wrap" id="cam-wrap">
+      <img id="cam-img" alt="camera feed" src="/video.mjpg">
+      <canvas id="cam-overlay"></canvas>
+      <div class="hud hud-tl mono" id="hud-tl">—</div>
+      <div class="hud hud-tr mono" id="hud-tr">—</div>
+      <div class="hud hud-bl mono" id="hud-bl">—</div>
+      <div class="hud hud-br mono" id="hud-br">—</div>
+      <div class="cam-alert" id="cam-alert" hidden></div>
+    </div>
+    <div class="legend small">
+      <span><i class="sw ok"></i>confirmed</span><span><i class="sw tent"></i>tentative (not selectable)</span>
+      <span><i class="sw sel"></i>selected target</span><span><i class="sw sug"></i>clue-card suggestion</span>
+      <span class="spacer"></span><span class="dim">Click a confirmed box to select · Space = E-STOP · Esc = deny</span>
+    </div>
+  </section>
+
+  <!-- ============================ RIGHT: PERCEPTION ============================ -->
+  <section class="panel" style="grid-area: det">
+    <h2>Perception<span class="spacer"></span>
+      <span class="seg mini" id="det-seg"></span>
+    </h2>
+    <div class="suggest" id="det-suggest"><span class="dim small">No clue card read</span></div>
+    <table class="tbl" id="det-table">
+      <thead><tr><th>ID</th><th>CLASS</th><th>CONFIDENCE</th><th>X,Y cm</th><th>REACH</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <div class="dim small" id="det-empty">No detections</div>
+  </section>
+
+  <section class="panel" style="grid-area: model">
+    <h2>Model Card<span class="tag amber">SYNTHETIC EVAL</span></h2>
+    <div id="model-body"><div class="dim small">Loading…</div></div>
+  </section>
+
+  <!-- ============================ ROW 2 ============================ -->
+  <section class="panel" style="grid-area: arm">
+    <h2>Manipulator<span class="tag" id="arm-tag">—</span><span class="spacer"></span>
+      <span class="mono small dim" id="arm-tip">TIP —</span></h2>
+    <div class="servo-list" id="servo-list"></div>
+    <div class="btn-row manual-only">
+      <button class="btn" id="btn-grip">TOGGLE GRIP</button>
+      <button class="btn" id="btn-home">HOME</button>
+      <span class="dim small" id="manual-hint">Jog controls are enabled in MANUAL mode only.</span>
+    </div>
+  </section>
+
+  <section class="panel" style="grid-area: map">
+    <h2>Workspace · Top View<span class="tag">TABLE PLANE, cm</span><span class="spacer"></span>
+      <span class="small dim">rings: theoretical payload at reach</span></h2>
+    <canvas id="map" class="map"></canvas>
+  </section>
+
+  <section class="panel" style="grid-area: diag">
+    <h2>Power &amp; Diagnostics</h2>
+    <div class="power">
+      <div class="gauge"><div class="gauge-fill" id="pw-fill"></div></div>
+      <div class="power-read">
+        <b class="mono big" id="pw-volt">—</b>
+        <span class="dim small" id="pw-src">—</span>
+      </div>
+      <canvas id="pw-spark" class="spark"></canvas>
+    </div>
+    <div class="diag-grid">
+      <div class="kv"><span>CONTROL LOOP</span><b class="mono" id="dg-ctl">—</b></div>
+      <div class="kv"><span>VISION RATE</span><b class="mono" id="dg-vis">—</b></div>
+      <div class="kv"><span>INFERENCE</span><b class="mono" id="dg-inf">—</b></div>
+      <div class="kv"><span>LINK RTT</span><b class="mono" id="dg-rtt">—</b></div>
+      <div class="kv"><span>HEARTBEAT AGE</span><b class="mono" id="dg-hb">—</b></div>
+      <div class="kv"><span>CALIBRATION</span><b class="mono" id="dg-cal">—</b></div>
+    </div>
+    <div class="btn-row sim-only">
+      <span class="small dim">Fault injection (sim):</span>
+      <button class="btn small" data-fault="5">STALL SHOULDER</button>
+      <button class="btn small" data-fault="">CLEAR</button>
+    </div>
+  </section>
+
+  <section class="panel" style="grid-area: log">
+    <h2>Event Log<span class="spacer"></span><span class="seg mini" id="log-filter">
+      <button data-f="all" class="on">ALL</button><button data-f="warn">WARN+</button></span></h2>
+    <div class="log" id="log"></div>
+  </section>
+
+  <!-- ============================ ROW 3 ============================ -->
+  <section class="panel" style="grid-area: trials">
+    <h2>Trial Results<span class="tag">MANUAL vs ASSISTED</span><span class="spacer"></span>
+      <span class="small dim">data/trials/trials.csv</span></h2>
+    <div class="summary" id="trial-summary"></div>
+    <table class="tbl compact" id="trial-table">
+      <thead><tr><th>#</th><th>MODE</th><th>PLATFORM</th><th>OUTCOME</th><th>TIME s</th><th>INPUTS</th><th>TARGET</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <section class="panel" style="grid-area: evalx">
+    <h2>Evaluation Detail<span class="spacer"></span><span class="seg mini" id="eval-split"></span></h2>
+    <div id="eval-body" class="eval-body"><div class="dim small">No evaluation report yet.</div></div>
+  </section>
+</main>
+
+<footer class="foot small dim">
+  Larry 2.0 · inert training props only · vision output is advisory: every motion requires operator approval ·
+  values tagged <span class="tag sim">SIM</span> are simulated, not measured
+</footer>
+<script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,94 @@
+{
+  "generator": "larry.vision.scene (procedural, synthetic)",
+  "classes": [
+    "tab_red",
+    "tab_blue",
+    "tab_yellow",
+    "tab_green",
+    "switch",
+    "button",
+    "clue_card"
+  ],
+  "image_size": [
+    640,
+    480
+  ],
+  "splits": {
+    "train": {
+      "images": 900,
+      "difficulty": "normal",
+      "instances": {
+        "clue_card": 711,
+        "tab_yellow": 698,
+        "tab_blue": 687,
+        "tab_red": 692,
+        "switch": 756,
+        "button": 761,
+        "tab_green": 691
+      },
+      "box_side_px": {
+        "min": 28.0,
+        "median": 36.0,
+        "max": 58.93754959106445
+      },
+      "decoy_objects": 1700
+    },
+    "val": {
+      "images": 200,
+      "difficulty": "normal",
+      "instances": {
+        "switch": 169,
+        "button": 167,
+        "clue_card": 160,
+        "tab_green": 144,
+        "tab_yellow": 150,
+        "tab_blue": 140,
+        "tab_red": 147
+      },
+      "box_side_px": {
+        "min": 28.0,
+        "median": 36.0,
+        "max": 58.87723159790039
+      },
+      "decoy_objects": 386
+    },
+    "test": {
+      "images": 200,
+      "difficulty": "normal",
+      "instances": {
+        "button": 169,
+        "clue_card": 161,
+        "tab_red": 159,
+        "tab_blue": 138,
+        "tab_yellow": 144,
+        "tab_green": 147,
+        "switch": 177
+      },
+      "box_side_px": {
+        "min": 28.0,
+        "median": 36.0,
+        "max": 58.924224853515625
+      },
+      "decoy_objects": 371
+    },
+    "shift": {
+      "images": 200,
+      "difficulty": "shift",
+      "instances": {
+        "switch": 172,
+        "button": 170,
+        "clue_card": 162,
+        "tab_yellow": 155,
+        "tab_green": 154,
+        "tab_blue": 150,
+        "tab_red": 157
+      },
+      "box_side_px": {
+        "min": 28.0,
+        "median": 36.0,
+        "max": 58.88798904418945
+      },
+      "decoy_objects": 994
+    }
+  }
+}

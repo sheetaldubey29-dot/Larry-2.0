@@ -1,0 +1,362 @@
+{
+  "disclaimer": "All metrics are measured on SYNTHETIC rendered images of the mock training device. They do not show real-world performance; the model has not been validated on real camera images.",
+  "operating_conf": 0.35,
+  "iou_threshold": 0.5,
+  "classes": [
+    "tab_red",
+    "tab_blue",
+    "tab_yellow",
+    "tab_green",
+    "switch",
+    "button",
+    "clue_card"
+  ],
+  "weights": "models\\larry_yolo.pt",
+  "training": {
+    "args": {
+      "data": "C:\\Users\\sanja\\PycharmProjects\\Larry2\\data\\synthetic\\dataset.yaml",
+      "model": "yolo11n.pt",
+      "epochs": 15,
+      "imgsz": 416,
+      "batch": 16,
+      "seed": 7,
+      "name": "larry_yolo11n"
+    },
+    "train_seconds": 2275.7,
+    "git_commit": "cded49e624ed0439c85dd7c890c54cf4b8ab20a3",
+    "python": "3.13.7",
+    "torch": "2.15.0+cpu",
+    "ultralytics": "8.4.218",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 186 Stepping 3, GenuineIntel",
+    "device": "cpu"
+  },
+  "splits": {
+    "test": {
+      "images": 200,
+      "yolo": {
+        "mAP50": 0.995,
+        "mAP50_95": 0.963,
+        "ap50_per_class": {
+          "tab_red": 0.995,
+          "tab_blue": 0.995,
+          "tab_yellow": 0.995,
+          "tab_green": 0.995,
+          "switch": 0.995,
+          "button": 0.995,
+          "clue_card": 0.995
+        },
+        "per_class": {
+          "tab_red": {
+            "tp": 158,
+            "fp": 0,
+            "fn": 1,
+            "precision": 1.0,
+            "recall": 0.994,
+            "f1": 0.997
+          },
+          "tab_blue": {
+            "tp": 137,
+            "fp": 0,
+            "fn": 1,
+            "precision": 1.0,
+            "recall": 0.993,
+            "f1": 0.996
+          },
+          "tab_yellow": {
+            "tp": 144,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "tab_green": {
+            "tp": 146,
+            "fp": 1,
+            "fn": 1,
+            "precision": 0.993,
+            "recall": 0.993,
+            "f1": 0.993
+          },
+          "switch": {
+            "tp": 177,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "button": {
+            "tp": 169,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "clue_card": {
+            "tp": 161,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "_all": {
+            "tp": 1092,
+            "fp": 1,
+            "fn": 3,
+            "precision": 0.999,
+            "recall": 0.997,
+            "f1": 0.998
+          }
+        },
+        "false_positive_types": {
+          "wrong class": 1
+        },
+        "latency_ms": {
+          "mean": 39.9,
+          "p95": 49.3
+        }
+      },
+      "hsv_baseline": {
+        "per_class": {
+          "tab_red": {
+            "tp": 91,
+            "fp": 345,
+            "fn": 68,
+            "precision": 0.209,
+            "recall": 0.572,
+            "f1": 0.306
+          },
+          "tab_blue": {
+            "tp": 95,
+            "fp": 74,
+            "fn": 43,
+            "precision": 0.562,
+            "recall": 0.688,
+            "f1": 0.619
+          },
+          "tab_yellow": {
+            "tp": 100,
+            "fp": 162,
+            "fn": 44,
+            "precision": 0.382,
+            "recall": 0.694,
+            "f1": 0.493
+          },
+          "tab_green": {
+            "tp": 108,
+            "fp": 98,
+            "fn": 39,
+            "precision": 0.524,
+            "recall": 0.735,
+            "f1": 0.612
+          },
+          "_all": {
+            "tp": 394,
+            "fp": 679,
+            "fn": 194,
+            "precision": 0.367,
+            "recall": 0.67,
+            "f1": 0.474
+          }
+        },
+        "false_positive_types": {
+          "wrong class": 193,
+          "decoy object": 119,
+          "background": 348,
+          "poor localisation / duplicate": 19
+        },
+        "latency_ms": {
+          "mean": 5.7,
+          "p95": 7.9
+        },
+        "note": "colour thresholds only; cannot detect switch/button/clue_card"
+      },
+      "tabs_only_comparison": {
+        "yolo": {
+          "tp": 585,
+          "fp": 1,
+          "fn": 3,
+          "precision": 0.998,
+          "recall": 0.995,
+          "f1": 0.997
+        },
+        "hsv_baseline": {
+          "tp": 394,
+          "fp": 679,
+          "fn": 194,
+          "precision": 0.367,
+          "recall": 0.67,
+          "f1": 0.474
+        }
+      }
+    },
+    "shift": {
+      "images": 200,
+      "yolo": {
+        "mAP50": 0.995,
+        "mAP50_95": 0.911,
+        "ap50_per_class": {
+          "tab_red": 0.995,
+          "tab_blue": 0.995,
+          "tab_yellow": 0.995,
+          "tab_green": 0.992,
+          "switch": 0.995,
+          "button": 0.995,
+          "clue_card": 0.995
+        },
+        "per_class": {
+          "tab_red": {
+            "tp": 155,
+            "fp": 0,
+            "fn": 2,
+            "precision": 1.0,
+            "recall": 0.987,
+            "f1": 0.994
+          },
+          "tab_blue": {
+            "tp": 144,
+            "fp": 0,
+            "fn": 6,
+            "precision": 1.0,
+            "recall": 0.96,
+            "f1": 0.98
+          },
+          "tab_yellow": {
+            "tp": 150,
+            "fp": 0,
+            "fn": 5,
+            "precision": 1.0,
+            "recall": 0.968,
+            "f1": 0.984
+          },
+          "tab_green": {
+            "tp": 151,
+            "fp": 9,
+            "fn": 3,
+            "precision": 0.944,
+            "recall": 0.981,
+            "f1": 0.962
+          },
+          "switch": {
+            "tp": 172,
+            "fp": 2,
+            "fn": 0,
+            "precision": 0.989,
+            "recall": 1.0,
+            "f1": 0.994
+          },
+          "button": {
+            "tp": 166,
+            "fp": 0,
+            "fn": 4,
+            "precision": 1.0,
+            "recall": 0.976,
+            "f1": 0.988
+          },
+          "clue_card": {
+            "tp": 162,
+            "fp": 1,
+            "fn": 0,
+            "precision": 0.994,
+            "recall": 1.0,
+            "f1": 0.997
+          },
+          "_all": {
+            "tp": 1100,
+            "fp": 12,
+            "fn": 20,
+            "precision": 0.989,
+            "recall": 0.982,
+            "f1": 0.986
+          }
+        },
+        "false_positive_types": {
+          "wrong class": 9,
+          "poor localisation / duplicate": 2,
+          "decoy object": 1
+        },
+        "latency_ms": {
+          "mean": 36.7,
+          "p95": 42.8
+        }
+      },
+      "hsv_baseline": {
+        "per_class": {
+          "tab_red": {
+            "tp": 50,
+            "fp": 222,
+            "fn": 107,
+            "precision": 0.184,
+            "recall": 0.318,
+            "f1": 0.233
+          },
+          "tab_blue": {
+            "tp": 52,
+            "fp": 95,
+            "fn": 98,
+            "precision": 0.354,
+            "recall": 0.347,
+            "f1": 0.35
+          },
+          "tab_yellow": {
+            "tp": 6,
+            "fp": 61,
+            "fn": 149,
+            "precision": 0.09,
+            "recall": 0.039,
+            "f1": 0.054
+          },
+          "tab_green": {
+            "tp": 30,
+            "fp": 106,
+            "fn": 124,
+            "precision": 0.221,
+            "recall": 0.195,
+            "f1": 0.207
+          },
+          "_all": {
+            "tp": 138,
+            "fp": 484,
+            "fn": 478,
+            "precision": 0.222,
+            "recall": 0.224,
+            "f1": 0.223
+          }
+        },
+        "false_positive_types": {
+          "poor localisation / duplicate": 57,
+          "decoy object": 194,
+          "wrong class": 66,
+          "background": 167
+        },
+        "latency_ms": {
+          "mean": 5.7,
+          "p95": 7.5
+        },
+        "note": "colour thresholds only; cannot detect switch/button/clue_card"
+      },
+      "tabs_only_comparison": {
+        "yolo": {
+          "tp": 600,
+          "fp": 9,
+          "fn": 16,
+          "precision": 0.985,
+          "recall": 0.974,
+          "f1": 0.98
+        },
+        "hsv_baseline": {
+          "tp": 138,
+          "fp": 484,
+          "fn": 478,
+          "precision": 0.222,
+          "recall": 0.224,
+          "f1": 0.223
+        }
+      }
+    }
+  }
+}

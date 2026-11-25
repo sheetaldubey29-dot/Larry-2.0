@@ -81,7 +81,9 @@ class SimArm(ArmBackend):
             )
             for sid in sorted(self.positions)
         ]
-        moving = any(abs(self.targets[s] - self.positions[s]) > 2 for s in self.positions if s not in self.faults)
+        # a stalled servo still counts as 'not arrived' - that is what lets the
+        # supervisor's position-error check catch it
+        moving = any(abs(self.targets[s] - self.positions[s]) > 2 for s in self.positions)
         pct = max(0.0, min(100.0, (self.voltage - 6.4) / (8.4 - 6.4) * 100))
         return ArmStatus(
             kind=self.kind,

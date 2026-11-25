@@ -20,14 +20,19 @@ def test_end_to_end_assisted_trial_in_sim(cfg, tmp_path):
     try:
         assert rt.platform == "sim"
         rt.command({"cmd": "heartbeat"})
-        assert rt.command({"cmd": "start_trial"})["ok"]
+        assert rt.command({"cmd": "start_trial", "seed": 918813})["ok"]
         answer = rt.world.answer
-        assert _wait(lambda: any(t.cls == f"tab_{answer}" and t.confirmed for t in rt.tracks))
-        # HSV baseline may also lock onto a same-coloured decoy: pick the track nearest the real tab
         tx, ty = rt.world.tab_table_xy(answer)
-        tr = min((t for t in rt.tracks if t.cls == f"tab_{answer}" and t.confirmed),
-                 key=lambda t: (rt._track_xy(t)[0] - tx) ** 2 + (rt._track_xy(t)[1] - ty) ** 2)
-        assert rt.command({"cmd": "select", "track_id": tr.track_id})["ok"]
+
+        def try_select():
+            # HSV baseline may also lock onto a same-coloured decoy: pick the track nearest the real tab
+            cands = [t for t in rt.tracks if t.cls == f"tab_{answer}" and t.confirmed]
+            if not cands:
+                return False
+            tr = min(cands, key=lambda t: (rt._track_xy(t)[0] - tx) ** 2 + (rt._track_xy(t)[1] - ty) ** 2)
+            return rt.command({"cmd": "select", "track_id": tr.track_id})["ok"]
+
+        assert _wait(try_select)
         assert rt.command({"cmd": "approve"})["ok"]
         ok = _wait(lambda: (rt.command({"cmd": "heartbeat"}) and rt.trials.current is None), timeout=25)
         assert ok, rt.events.recent(20)

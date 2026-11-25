@@ -1,0 +1,2 @@
+trial_id,mode,platform,started,ended,duration_s,operator_inputs,target,outcome,scene_seed,notes
+1,assisted,sim,1795625639.3883963,1795625663.5955956,24.21,2,blue,buzzer,639386,

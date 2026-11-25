@@ -80,11 +80,12 @@ def test_target_lost_during_approach_holds(cfg, clock):
 def test_stalled_servo_detected(cfg, clock):
     _, sup, arm, mis = make(cfg, clock)
     sup.heartbeat()
-    arm.inject_fault(5)
+    arm.inject_fault(4)            # elbow: moves ~240 units in the first step
     mis.select("tab_red", (0.0, 18.0), track_id=1)
     mis.approve(arm)
     run(arm, mis, sup, clock, 6)
-    assert sup.state == SAFE_HOLD and "servo 5" in sup.reason
+    assert sup.state == SAFE_HOLD and "servo 4" in sup.reason
+    assert mis.step_idx == 0       # never advanced past the stalled step
 
 
 def test_unreachable_target_rejected(cfg, clock):

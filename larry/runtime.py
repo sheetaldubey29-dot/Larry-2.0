@@ -286,7 +286,8 @@ class LarryRuntime:
                 if self.trials.current:
                     return {"ok": False, "error": "trial already running"}
                 if self.world is not None:
-                    self.world.new_scene(int(time.time() * 1000) % 1_000_000)
+                    # optional fixed seed makes a trial scene reproducible
+                    self.world.new_scene(int(msg.get("seed", int(time.time() * 1000) % 1_000_000)))
                     self.tracker.reset()
                     self.mission.reset()
                 self.arm.move(dict(self.cfg["arm"]["home"]), 1200)

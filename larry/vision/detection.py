@@ -29,8 +29,11 @@ class Detection:
 HSV_RANGES = {
     "red": [((0, 110, 70), (8, 255, 255)), ((170, 110, 70), (180, 255, 255))],
     "blue": [((100, 120, 60), (125, 255, 255))],
-    "yellow": [((20, 100, 100), (35, 255, 255))],      # colour_bead_text.py
-    "green": [((40, 60, 60), (85, 255, 255))],          # colour_bead_text.py
+    # Hue bands from colour_bead_text.py. Saturation floor raised from 100/60 to 130:
+    # with the original values the olive and tan device bodies counted as
+    # green/yellow and swallowed the beads (found while testing, see docs/WORKLOG.md).
+    "yellow": [((20, 130, 100), (35, 255, 255))],
+    "green": [((40, 130, 60), (85, 255, 255))],
 }
 
 
@@ -43,6 +46,7 @@ class HSVBaseline:
 
     def __init__(self, min_area: float = 250, max_area: float = 2200, min_circularity: float = 0.55):
         self.min_area, self.max_area, self.min_circ = min_area, max_area, min_circularity
+        self.kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11))
         self.last_ms = 0.0
 
     def detect(self, img: np.ndarray) -> list[Detection]:
@@ -53,7 +57,9 @@ class HSVBaseline:
             mask = np.zeros(hsv.shape[:2], np.uint8)
             for lo, hi in ranges:
                 mask |= cv2.inRange(hsv, np.array(lo), np.array(hi))
-            mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+            # opening with a disk wider than a wire (~4-7 px) but smaller than a bead
+            # (~24-36 px) strips same-coloured wires off the bead blobs
+            mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, self.kernel)
             cnts, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
             for c in cnts:
                 area = cv2.contourArea(c)

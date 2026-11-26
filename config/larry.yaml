@@ -72,6 +72,16 @@ workspace:
   pull_distance_cm: 4.0
   safe_bin_xy_cm: [-14.0, 14.0]
 
+defuse:
+  # Where Larry looks for the clue card in the camera image (fractions of width/height:
+  # x1, y1, x2, y2). The dashboard draws this box - put the coloured card inside it.
+  clue_zone: [0.02, 0.02, 0.26, 0.30]
+  min_card_fraction: 0.18       # share of the zone that must be one colour to count as a card
+  # The defusal rule: clue card colour -> wire Larry decides to pull.
+  # Edit to make the puzzle harder, e.g. red: yellow
+  rules: {red: red, blue: blue, yellow: yellow, green: green}
+  settle_s: 0.8                 # wait after reaching the scan pose before reading the card
+
 server:
   host: 127.0.0.1
   port: 8765

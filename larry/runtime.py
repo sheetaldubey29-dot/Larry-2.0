@@ -28,7 +28,7 @@ from .hardware.sim_arm import SimArm
 from .metrics.trials import TrialLogger
 from .sim.world import SimWorld
 from .vision.camera import open_camera
-from .vision.detection import HSVBaseline, WireEndDetector, dominant_colour, make_detector
+from .vision.detection import HSVBaseline, WireEndDetector, dominant_colour, make_detector, read_card_colour
 from .vision.tracker import Tracker
 
 log = logging.getLogger(__name__)
@@ -52,6 +52,12 @@ class LarryRuntime:
         self.trials = TrialLogger(trials_path or ROOT / "data" / "trials" / "trials.csv")
         self.taught = TaughtPoses((trials_path.parent / "taught_poses.json") if trials_path
                                   else ROOT / "config" / "taught_poses.json")
+        # Larry's own decision: read the clue card, apply the defusal rule, pick a wire
+        self.defuse_cfg = cfg.get("defuse", {"clue_zone": [0.02, 0.02, 0.26, 0.30], "min_card_fraction": 0.18,
+                                             "rules": {}, "settle_s": 0.8})
+        self.decision: dict = {"stage": "idle"}
+        self._decide_after: float | None = None
+        self.last_frame = None
         self.mode = "assisted"
 
         v = cfg["vision"]
@@ -177,6 +183,7 @@ class LarryRuntime:
                 visible = bool(tr and tr.missed == 0)
             self.mission.tick(self.arm, st, visible)
             self._auto_finish_trial()
+            self._decision_step(st)
 
     def vision_step(self) -> None:
         if self.world is not None:
@@ -194,6 +201,7 @@ class LarryRuntime:
         clue_colour = dominant_colour(frame, clue.box) if clue else None
         ok, enc = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
         with self.lock:
+            self.last_frame = frame
             self.tracks = self.tracker.update(dets)
             self.clue_colour = clue_colour
             if ok:
@@ -219,6 +227,97 @@ class LarryRuntime:
             lvl = "ok" if outcome == "made_safe" else "warn"
             self.events.add(lvl, "TRIAL", f"trial {t.trial_id} ({t.mode}, {t.platform}) ended: {outcome} "
                                           f"in {t.duration_s:.1f}s with {t.operator_inputs} operator inputs")
+
+    # ------------------------------------------------------------ Larry's decision
+    def _say(self, text: str, level: str = "info") -> None:
+        """Larry 'speaks': the dashboard reads LARRY events aloud."""
+        self.decision["said"] = text
+        self.events.add(level, "LARRY", text)
+
+    def start_defuse(self) -> dict:
+        if self.mission.phase in (EXECUTING, PAUSED, AWAITING_APPROVAL):
+            return {"ok": False, "error": "a task is already in progress"}
+        if not self.sup.motion_allowed:
+            return {"ok": False, "error": f"supervisor is {self.sup.state}"}
+        if self.trials.current is None and self.mode != "assisted":
+            self.mode = "assisted"
+        self.mission.reset()
+        self.trials.count_input()
+        self.decision = {"stage": "looking", "started": time.time()}
+        if self.mount == "arm" and not self.at_scan_pose():
+            pose = dict(self.scan_pose)
+            pose.pop(1, None)
+            self.arm.move(pose, 1500)
+            self._say("Moving to look at the device.")
+        else:
+            self._say("Looking at the device.")
+        self._decide_after = None
+        return {"ok": True}
+
+    def _decision_step(self, st) -> None:
+        d = self.decision
+        if d.get("stage") == "looking":
+            ready = (self.mount != "arm" or self.at_scan_pose()) and not st.moving
+            if not ready:
+                if time.time() - d["started"] > 8:
+                    d["stage"] = "failed"
+                    self._say("I could not reach my viewing position.", "warn")
+                return
+            if self._decide_after is None:
+                self._decide_after = time.time() + float(self.defuse_cfg.get("settle_s", 0.8))
+            elif time.time() >= self._decide_after:
+                self._decide()
+        elif d.get("stage") == "awaiting_approval":
+            ph = self.mission.phase
+            if ph == EXECUTING:
+                d["stage"] = "executing"
+                self._say(f"Pulling the {d['wire']} wire now.")
+            elif ph in (IDLE, ABORTED) or (ph == "REJECTED"):
+                d["stage"] = "cancelled"
+                self._say("Defusal cancelled.", "warn")
+        elif d.get("stage") == "executing":
+            ph = self.mission.phase
+            if ph == COMPLETE:
+                d["stage"] = "done"
+                self._say(f"The {d['wire']} wire has been pulled. Training device made safe.", "ok")
+            elif ph == ABORTED or self.sup.state == ESTOP:
+                d["stage"] = "aborted"
+                self._say("Defusal aborted. Arm stopped.", "alert")
+
+    def _decide(self) -> None:
+        d = self.decision
+        frame = self.last_frame
+        if frame is None:
+            d["stage"] = "failed"
+            self._say("I have no camera image.", "warn")
+            return
+        zone = self.defuse_cfg["clue_zone"]
+        card, fractions = read_card_colour(frame, zone, float(self.defuse_cfg.get("min_card_fraction", 0.18)))
+        d.update({"clue": card, "clue_fractions": fractions})
+        if card is None:
+            d["stage"] = "no_clue"
+            self._say("I cannot see a clue card in the clue zone. Show me the card and press defuse again.", "warn")
+            return
+        wire = self.defuse_cfg.get("rules", {}).get(card, card)
+        d["wire"] = wire
+        rule = f"clue card is {card}, so the rule says pull the {wire} wire"
+        d["reason"] = rule
+        if wire not in self.taught.ready_colours():
+            d["stage"] = "not_taught"
+            self._say(f"Decision: the {card} clue card means the {wire} wire. "
+                      f"But I have not been taught where the {wire} wire is.", "warn")
+            return
+        seen = any(t.cls == f"tab_{wire}" and t.confirmed for t in self.tracks)
+        d["camera_sees_wire"] = seen
+        track = next((t.track_id for t in self.tracks if t.cls == f"tab_{wire}" and t.confirmed), None)
+        if not self.mission.select_taught(wire, self.taught, track):
+            d["stage"] = "failed"
+            self._say("I could not plan the pull.", "warn")
+            return
+        d["stage"] = "awaiting_approval"
+        self._say(f"Decision: {rule}. "
+                  + ("I can see it. " if seen else "")
+                  + "Approve to defuse.", "ok")
 
     # ------------------------------------------------------------ helpers
     def at_scan_pose(self) -> bool:
@@ -302,6 +401,8 @@ class LarryRuntime:
                 return {"ok": True}
             if cmd in ("jog", "grip", "home"):
                 return self._manual(cmd, msg)
+            if cmd == "defuse":
+                return self.start_defuse()
             if cmd == "teach_pose":
                 name = str(msg.get("name", "")).strip()
                 if not name or self.mission.phase in (EXECUTING, PAUSED):
@@ -428,6 +529,8 @@ class LarryRuntime:
                 "safety": self.sup.snapshot(),
                 "mission": self.mission.snapshot(),
                 "taught": self.taught.snapshot(),
+                "decision": dict(self.decision),
+                "defuse": {"clue_zone": self.defuse_cfg["clue_zone"], "rules": self.defuse_cfg.get("rules", {})},
                 "vision": {
                     "source": self.source, "detector": self.detector_name,
                     "mount": self.mount, "at_scan_pose": self.at_scan_pose(),

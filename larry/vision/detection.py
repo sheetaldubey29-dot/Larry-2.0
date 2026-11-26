@@ -87,6 +87,25 @@ WIRE_HSV = {
 }
 
 
+def read_card_colour(img: np.ndarray, zone, min_fraction: float = 0.18):
+    """Colour of the clue card inside `zone` (x1,y1,x2,y2 as fractions of the frame).
+    Returns (colour or None, {colour: fraction of zone})."""
+    h, w = img.shape[:2]
+    x1, y1, x2, y2 = (int(zone[0] * w), int(zone[1] * h), int(zone[2] * w), int(zone[3] * h))
+    roi = img[y1:y2, x1:x2]
+    if roi.size == 0:
+        return None, {}
+    hsv = cv2.cvtColor(roi, cv2.COLOR_BGR2HSV)
+    fr = {}
+    for colour, ranges in WIRE_HSV.items():
+        m = np.zeros(hsv.shape[:2], np.uint8)
+        for lo, hi in ranges:
+            m |= cv2.inRange(hsv, np.array(lo), np.array(hi))
+        fr[colour] = round(cv2.countNonZero(m) / m.size, 3)
+    best = max(fr, key=fr.get)
+    return (best if fr[best] >= min_fraction else None), fr
+
+
 class WireEndDetector:
     """Finds the black Dupont connector at the end of each jumper wire and names
     it by the colour of the wire attached to it. The connector is the grab point.

@@ -45,7 +45,17 @@ const pct = (v) => (v == null ? "—" : (v * 100).toFixed(1) + "%");
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 function setDisabled(id, v) { const el = $(id); if (el) el.disabled = !!v; }
 
+const spoken = new Set();
+function speak(e) {
+  if (e.source !== "LARRY" || !$("voice-on").checked || !("speechSynthesis" in window)) return;
+  if (spoken.has(e.seq) || Date.now() / 1000 - e.t > 15) return;   // don't replay old events on reload
+  spoken.add(e.seq);
+  const u = new SpeechSynthesisUtterance(e.message);
+  u.rate = 1.0; u.pitch = 0.9;
+  speechSynthesis.speak(u);
+}
 function addEvent(e) {
+  speak(e);
   events.push(e);
   if (events.length > 400) events.shift();
   appendLogRow(e);
@@ -145,10 +155,33 @@ function renderSupervision(s, m) {
                                    : '<span class="c-warn">NOT AT SCAN POSE · selection disabled</span>';
     setDisabled("btn-scan", s.state !== "NOMINAL" || ["EXECUTING", "PAUSED"].includes(m.phase));
   }
+  renderDecision(s, m);
   setDisabled("btn-resume", s.state !== "SAFE_HOLD");
   setDisabled("btn-abort", !["EXECUTING", "PAUSED", "AWAITING_APPROVAL"].includes(m.phase));
   setDisabled("btn-reset-task", !["COMPLETE", "ABORTED", "REJECTED"].includes(m.phase));
   setDisabled("btn-reset-estop", s.state !== "ESTOP");
+}
+
+const WIRE_CSS = { red: "#e0533f", blue: "#4f93e6", yellow: "#e8cf3a", green: "#6dbb4a", white: "#e6e6e6" };
+function renderDecision(s, m) {
+  const d = tel.decision || { stage: "idle" };
+  const busy = ["looking", "awaiting_approval", "executing"].includes(d.stage) || ["EXECUTING", "PAUSED"].includes(m.phase);
+  setDisabled("btn-defuse", busy || s.state !== "NOMINAL");
+  const box = $("decision");
+  let html, cls = "";
+  const wire = (w) => `<span class="big-wire" style="color:${WIRE_CSS[w] || "#fff"}">${esc(String(w).toUpperCase())} WIRE</span>`;
+  switch (d.stage) {
+    case "looking": html = `<b class="c-cyan">LARRY IS LOOKING…</b> reading the clue card`; break;
+    case "no_clue": cls = "warn"; html = `<b class="c-warn">NO CLUE CARD SEEN</b><br>Put the card inside the amber CLUE CARD ZONE box on the camera, then press DEFUSE.`; break;
+    case "not_taught": cls = "warn"; html = `<b>DECISION:</b> ${wire(d.wire)} (clue card: ${esc(d.clue)})<br><span class="c-warn">Not taught yet: teach ABOVE + GRASP for this wire.</span>`; break;
+    case "awaiting_approval": cls = "ok"; html = `<b>LARRY DECIDES:</b> ${wire(d.wire)}<br><span class="small">${esc(d.reason)}${d.camera_sees_wire ? " · wire seen by camera" : ""}</span><br><b class="c-warn">Press APPROVE PLAN to defuse.</b>`; break;
+    case "executing": cls = "ok"; html = `<b class="c-cyan">DEFUSING:</b> pulling the ${wire(d.wire)}`; break;
+    case "done": cls = "ok"; html = `<b class="c-ok">DEVICE MADE SAFE</b> (training) · ${wire(d.wire)} pulled`; break;
+    case "aborted": case "cancelled": case "failed": cls = "warn"; html = `<b class="c-warn">${esc(d.stage.toUpperCase())}</b> ${esc(d.said || "")}`; break;
+    default: html = `<span class="dim small">Press DEFUSE: Larry reads the clue card, picks the wire and asks for approval.</span>`;
+  }
+  box.className = `decision ${cls}`;
+  if (box.dataset.h !== html) { box.innerHTML = html; box.dataset.h = html; }
 }
 
 function renderTrial(t, sim) {
@@ -193,6 +226,18 @@ function renderCamera(v, m, s) {
   ctx.strokeStyle = "rgba(82,196,208,.25)"; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(cw / 2 - 14, ch / 2); ctx.lineTo(cw / 2 + 14, ch / 2); ctx.moveTo(cw / 2, ch / 2 - 14); ctx.lineTo(cw / 2, ch / 2 + 14); ctx.stroke();
 
+  // clue card zone (where Larry reads the clue)
+  if (tel.defuse) {
+    const [zx1, zy1, zx2, zy2] = tel.defuse.clue_zone;
+    const card = tel.decision && tel.decision.clue;
+    ctx.setLineDash([6, 4]); ctx.lineWidth = 1.5;
+    ctx.strokeStyle = card ? (WIRE_CSS[card] || C.amber) : C.amber;
+    ctx.strokeRect(zx1 * cw, zy1 * ch, (zx2 - zx1) * cw, (zy2 - zy1) * ch);
+    ctx.setLineDash([]);
+    ctx.fillStyle = "rgba(6,8,7,.75)"; ctx.fillRect(zx1 * cw, zy2 * ch + 2, 118, 14);
+    ctx.fillStyle = C.amber; ctx.font = "600 10px Bahnschrift, Segoe UI, sans-serif";
+    ctx.fillText(card ? `CLUE CARD: ${card.toUpperCase()}` : "CLUE CARD ZONE", zx1 * cw + 4, zy2 * ch + 12.5);
+  }
   const selId = m.target ? m.target.track : null;
   const sugId = v.suggestion ? v.suggestion.track_id : null;
   ctx.font = "600 10.5px Bahnschrift, Segoe UI, sans-serif";
@@ -601,6 +646,7 @@ $("btn-approve").onclick = () => send("approve");
 $("btn-deny").onclick = () => send("deny");
 $("btn-grip").onclick = () => send("grip");
 $("btn-scan").onclick = () => send("scan_pose");
+$("btn-defuse").onclick = () => send("defuse");
 $("btn-home").onclick = () => send("home");
 $("btn-trial-start").onclick = () => send("start_trial");
 $("btn-new-scene").onclick = () => send("new_scene");

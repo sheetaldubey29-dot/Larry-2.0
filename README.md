@@ -2,20 +2,100 @@
 
 **Guardian Autonomous** · school robotics project · inert training props only
 
-Bomb-squad robots still leave the operator to work out what an object is and
-where to grab it from a video feed, and the published projects we reviewed
-never measured how well their robots worked. Larry 2.0 adds **perception**
-(a trained detector finds the parts of a mock device), **safe movement**
-(filtered targets, reachability checks, safe-hold fallback) and **real
-measurement** (a trial recorder that compares manual control with
-click-to-act).
+Larry is a 5-DOF robotic arm (Hiwonder xArm, Jetson Infinity kit) with a camera on
+its hand. It **looks around, finds a mock "bomb" (an inert Arduino-car training
+prop), works out which wire is the trigger wire, labels it, asks a human for
+permission, and then reaches out to touch and grip it**. Everything is run and
+watched from a browser control station.
 
-The vision model only says *what* and *where*. A human picks or confirms
-the target and **approves every motion plan** before Larry moves.
+> Scope and safety: every "bomb" here is an **inert training prop** (wires, a
+> breadboard, a switch). There are no weapon, disruptor or targeting functions, and
+> none should be added. A human approves every move toward the device.
 
-> Scope and safety: all hazard content is an **inert training prop**: a
-> box with coloured jumper wires, a switch, a button and a "clue card". There
-> are no weapon, disruptor or targeting functions, and none should be added.
+## Demo videos
+
+| Video | What it shows |
+|---|---|
+| [Find and label the trigger wire](media/demo/larry-find-and-label-trigger-wire.mp4) (3:47) | Larry searches with his head camera, finds the prop and marks **TRIGGER WIRE · REMOVE**; the control station during real-arm runs |
+| [Teaching and the dashboard](media/demo/larry-teach-and-dashboard.mp4) (0:34) | Teaching Larry the wire's above / touch / grip positions; event log, trial results, model evaluation, architecture |
+| [Control station tour](media/demo/larry-control-station-tour-short.mp4) (0:09) | Quick tour of the panels |
+
+## The problem
+
+Bomb-disposal (EOD) robots keep people away from dangerous objects, but:
+
+1. **They can't tell what they're looking at.** The operator has to work out from a
+   video feed what the object is and where to grab it, during the most dangerous part
+   of the job.
+2. **They're slow and awkward to control.** Most are driven joint by joint.
+3. **They have no safe fallback.** If the link drops or something goes wrong, behaviour
+   is unpredictable.
+4. **The published research projects we reviewed never measured their results.**
+   Both papers (a gesture-controlled arm, IJERT 2015, and a drone-mounted arm,
+   JCHPS 2017) reported "it worked" without numbers.
+
+## What Larry 2.0 does about it
+
+| Gap | Larry 2.0 |
+|---|---|
+| Can't recognise the object | Camera + computer vision find the device and its wires; Larry **names the trigger wire and explains why** (out loud and on screen) |
+| Slow, joint-by-joint control | One button: **FIND & TOUCH WIRE**, or click-to-act. Manual jog is kept as the comparison baseline |
+| Shaky input moves the arm (Paper 1) | Detections are smoothed and must be confirmed over several frames before Larry acts |
+| No safe fallback (Paper 2 proposed one, never built it) | **SAFE HOLD** freezes the arm and keeps its grip if the operator link drops, the target is lost, a joint stalls or the arm stops answering. **E-STOP** and **RESET LARRY** |
+| Human must stay in charge | **Nothing moves toward the device without operator approval**, which expires after 10 s |
+| No measured results | Trial recorder (time, operator inputs, outcome), model evaluation, test protocol, 45 automated tests |
+
+## How it works
+
+```
+ arm camera ──► vision (wire detector, image-patch tracker) ──► decision (trigger-wire rule)
+                                                                        │
+ operator ◄── control station (browser) ◄── telemetry ◄─────────────────┤
+    │  APPROVE / E-STOP / RESET                                          ▼
+    └──────────────────────────────────────► safety supervisor ──► arm (xArm over USB)
+```
+
+1. **Find:** Larry sweeps his base, scores each camera view for "how much of this is
+   coloured wire", and turns to the best one.
+2. **Identify:** he picks the trigger wire (training rule, or a clue card) and **locks
+   onto that exact spot in the picture**, so look-alike wires can't confuse him.
+3. **Ask:** he says *"I have marked the red wire as the trigger wire… It needs to be
+   removed. Approve to let me touch it."* and draws **TRIGGER WIRE · REMOVE** on the video.
+4. **Act:** after approval, either
+   - **Teach & Repeat (reliable):** he replays positions a person taught by jogging the
+     arm: lower to the wire, close the pincers on it, hold, release, return; or
+   - **Camera-guided reach (experimental):** he nudges each joint to learn how it moves
+     the picture, then steps closer while keeping the wire centred on his fingertips.
+5. **Stay safe:** the safety supervisor checks the arm 20 times a second and freezes it
+   on any problem.
+
+## Built with
+Python 3.13 · OpenCV · PyTorch + Ultralytics YOLO11n (trained on a synthetic dataset) ·
+FastAPI + WebSocket · plain HTML/CSS/JS dashboard · `xarm` USB library · pytest.
+
+## Code map
+| Folder | What's in it |
+|---|---|
+| `larry/hardware/` | Real xArm driver (auto-reconnect) and a simulated arm |
+| `larry/control/` | Safety supervisor, mission planner, **FIND & TOUCH behaviour** (`autonomy.py`), taught poses, kinematics, calibration, filters |
+| `larry/vision/` | Wire-end detector, image-patch tracker, YOLO / colour detectors, synthetic scene renderer |
+| `larry/sim/` | Simulated work cell and simulated hand camera |
+| `larry/server/` + `dashboard/` | Control station (web server + UI) |
+| `ml/` | Dataset generation, training, evaluation |
+| `tests/` | 45 automated tests |
+| `docs/` | Architecture, decisions, model card, test protocol, hardware guide, work log |
+
+## Results so far (honest)
+- **Real arm:** search, trigger-wire identification, labelling and approval work.
+  The taught grip is ready to demo once a wire is taught. The camera-guided reach has
+  **not yet completed a touch on the real arm**.
+- **Vision model:** 99.5% recall on *synthetic* test images, but it was never trained
+  on real photos, so it doesn't recognise the real prop's jumper wires. The real prop
+  uses a classical wire detector, which is noisy on a busy breadboard. See
+  [docs/MODEL_CARD.md](docs/MODEL_CARD.md).
+- **Safety bugs found and fixed during real-arm testing:** a wrong wrist direction
+  flipped the hand, E-STOP reset resumed the old task, and a first jog jumped the elbow.
+  See [docs/WORKLOG.md](docs/WORKLOG.md).
 
 ![architecture](docs/architecture.svg)
 

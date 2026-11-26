@@ -54,6 +54,23 @@
    frames. `start_trial` now accepts a fixed `seed`, and the test retries selection.
 6. **Training time.** The 40-epoch plan was ~2.5 h on CPU, so it was restarted at 15 epochs (D12).
 
+## 2026-11-26 — first session on the real arm
+- xArm found after replugging into another USB port (0483:5750). Battery 8.03 V, all 6 servos report.
+- **Safety bug fixed:** driver targets defaulted to 500, so the first jog would have jumped the
+  elbow from 711 to ~525. Targets now start at the measured positions (regression test added).
+- Joint nudge test (+40 and back on S6, S5, S4, S3) via Larry's MANUAL mode: all joints moved
+  and returned, supervisor stayed NOMINAL.
+- Camera (icspring USB, index 1) is on the arm. With the arm upright it looked at the ceiling.
+  Wrist S3 + tilts the camera toward the table: S3 487 -> 842 brought the wires into view.
+  Saved as `arm.scan_pose`.
+- **Not yet resolved:** joint directions vs the IK convention. S3 "+" tilted the camera *down*,
+  while the IK treats "+" as tilt *up*, and FK puts the tool behind the base. `joint_invert`
+  and `links_cm` are still unverified, so **ASSISTED mode is not safe on hardware yet**.
+- YOLO (synthetic-trained) finds nothing on the real jumper wires. Added `WireEndDetector`
+  ("wires"): finds black Dupont connectors on a white sheet and names them by wire colour.
+  Tuned on 2 frames only; it still mislabels some points on the dark blue wire and fires
+  everywhere on cluttered backgrounds. Supervised demos only; not a validated detector.
+
 ## Unresolved / needs the user or hardware
 - Run on the real xArm: measure link lengths, joint directions, gripper values.
 - Real camera calibration and **real labelled images**. No real-image accuracy exists yet.

@@ -208,13 +208,16 @@ class FindAndTouch:
             return None, None
         colours = {t.cls[4:] for t in tracks}
         dcfg = self.rt.defuse_cfg
-        card, _ = read_card_colour(self.rt.last_frame, dcfg["clue_zone"], float(dcfg.get("min_card_fraction", 0.18)))
+        card = None
+        if dcfg.get("use_clue_card_in_search", False):
+            # off by default: on a busy prop (blue breadboard!) the corner zone reads as a 'card'
+            card, _ = read_card_colour(self.rt.last_frame, dcfg["clue_zone"], float(dcfg.get("min_card_fraction", 0.18)))
         if card and dcfg.get("rules", {}).get(card, card) in colours:
             colour = dcfg.get("rules", {}).get(card, card)
             reason = f"the clue card is {card}, and the rule says the {colour} wire"
         else:
             colour = next((c for c in self.order if c in colours), sorted(colours)[0])
-            reason = f"no clue card, so by the training priority order the {colour} wire is the trigger"
+            reason = f"by the training rule the {colour} wire is the trigger wire"
         best = max((t for t in tracks if t.cls == f"tab_{colour}"), key=lambda t: t.conf)
         return best, reason
 

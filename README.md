@@ -19,6 +19,9 @@ Guardians Autonomous branding: why it matters → the problem → find → ident
 teach and grip). Rebuild it with `python media/make_demo_film.py` (needs the source clips and the
 offline Piper voice; see the top of the script).
 
+**⚡ [Watch the 1-minute version](media/demo/larry-2.0-demo-film-60s.mp4)** (build it with
+`python media/make_demo_film.py --short`).
+
 **▶ [Watch the demo reel](media/demo/larry-demo-reel.mp4)** (2:06, captioned, no audio). The
 full recordings are below. Rebuild the reel with `python media/make_reel.py`.
 

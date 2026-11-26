@@ -120,6 +120,35 @@ SECTIONS = [
 ]
 
 
+# ---- The one-minute cut:  python media/make_demo_film.py --short
+OUT_SHORT = ROOT / "demo" / "larry-2.0-demo-film-60s.mp4"
+SHORT_SECTIONS = [
+    {"card": "intro", "lines": ["Larry two point oh, by Guardians Autonomous.",
+                                "A human-supervised robot for bomb disposal training."]},
+    {"title": "WHY IT MATTERS", "stats": [
+        ("#1", "cause of U.S. combat deaths in Iraq and Afghanistan:", "improvised explosive devices"),
+        ("1000s", "of ground robots sent to war zones", "driven remotely, joystick and video only"),
+    ], "broll": [
+        [("d_eglin", 45, 51), ("d_eglin", 63, 68.5)],
+        [("d_iwakuni", 21, 26), ("d_broll", 110, 115), ("d_iwakuni", 78, 84)],
+    ], "lines": [
+        "Roadside bombs were the number one killer of American troops in Iraq and Afghanistan.",
+        "The robots sent to help are remote controlled. A human still does all the seeing and thinking."]},
+    {"title": "MEET LARRY", "clips": [("desk", 30, 40), ("wide", 9, 15)], "lines": [
+        "Larry is a robot arm with a camera in his hand, and he understands what he sees.",
+        "Our training device is an inert robot car, covered in wires."]},
+    {"title": "FIND AND IDENTIFY", "clips": [("find", 0, 50), ("find", 54, 66), ("wide", 26.5, 32.5)], "lines": [
+        "Press one button, and Larry searches, finds the device, and picks out the trigger wire.",
+        "LARRY: Device found. Looking at the wires.",
+        "LARRY: I have marked the red wire as the trigger wire. Approve to let me touch it."]},
+    {"title": "HUMAN APPROVAL", "clips": [("desk", 86, 97)], "lines": [
+        "Nothing moves without a human's approval, and the emergency stop is always one click away."]},
+    {"title": "TEACH AND GRIP", "clips": [("teach", 0, 9), ("wide", 10, 24)], "lines": [
+        "Teach him a position once, and Larry can return to the wire, grip it, hold it, and let go."]},
+    {"card": "outro", "lines": ["Larry two point oh. Find it. Confirm it. Act safely.", "Guardians Autonomous."]},
+]
+
+
 def run(args):
     subprocess.run([FF, "-hide_banner", "-loglevel", "error", "-y", *map(str, args)], check=True)
 
@@ -514,13 +543,16 @@ def section(idx: int, sec: dict) -> tuple[Path, Path, float]:
 
 
 def main() -> None:
+    import sys
+    short = "--short" in sys.argv
+    sections, out = (SHORT_SECTIONS, OUT_SHORT) if short else (SECTIONS, OUT)
     missing = [str(p) for p in SOURCES.values() if not p.exists()] + ([str(VOICE)] if not VOICE.exists() else [])
     if missing:
         raise SystemExit("missing inputs:\n  " + "\n  ".join(missing))
     BUILD.mkdir(exist_ok=True)
     vids, auds, durs = [], [], []
-    for i, sec in enumerate(SECTIONS):
-        print(f"[film] section {i + 1}/{len(SECTIONS)}: {sec.get('title', sec.get('card'))}", flush=True)
+    for i, sec in enumerate(sections):
+        print(f"[film] section {i + 1}/{len(sections)}: {sec.get('title', sec.get('card'))}", flush=True)
         v, a, d = section(i, sec)
         vids.append(v)
         auds.append(a)
@@ -540,16 +572,16 @@ def main() -> None:
     music = BUILD / "music.wav"
     print("[film] composing music", flush=True)
     make_music(total + 0.5, music)
-    OUT.parent.mkdir(parents=True, exist_ok=True)
+    out.parent.mkdir(parents=True, exist_ok=True)
     run(["-i", picture, "-i", voice, "-i", music, "-filter_complex",
          "[1:a]aresample=44100,asplit=2[v1][v2];"
          "[2:a]volume=0.55[m];[m][v2]sidechaincompress=threshold=0.02:ratio=10:attack=15:release=350[duck];"
          "[v1][duck]amix=inputs=2:normalize=0,alimiter=limit=0.95[a]",
          "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k",
-         "-shortest", "-movflags", "+faststart", OUT])
+         "-shortest", "-movflags", "+faststart", out])
     (BUILD / "timeline.json").write_text(json.dumps(
-        [{"section": s.get("title", s.get("card")), "seconds": round(d, 2)} for s, d in zip(SECTIONS, durs)], indent=2))
-    print(f"[film] wrote {OUT}  {total:.1f}s  {OUT.stat().st_size / 1e6:.1f} MB")
+        [{"section": s.get("title", s.get("card")), "seconds": round(d, 2)} for s, d in zip(sections, durs)], indent=2))
+    print(f"[film] wrote {out}  {total:.1f}s  {out.stat().st_size / 1e6:.1f} MB")
 
 
 if __name__ == "__main__":

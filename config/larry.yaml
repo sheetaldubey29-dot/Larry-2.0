@@ -87,6 +87,9 @@ autonomy:
   search_step_units: 50
   min_device_score: 0.01          # share of the view that must be coloured wire
   wire_priority: [red, yellow, blue, green]   # suspect wire when no clue card is visible
+  # REAL camera: track a unique marker on the trigger wire (wrap a small flag of bright
+  # green tape round it). Set to null to fall back to the wire detector.
+  marker_colour: green
   probe_units: 20                 # size of the 'which way does this joint move the view' nudge
   max_step_units: 30              # largest single correction step
   approach_step_units: 15         # each 'move closer' step

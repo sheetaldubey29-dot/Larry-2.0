@@ -87,6 +87,25 @@ WIRE_HSV = {
 }
 
 
+def find_marker(img: np.ndarray, colour: str = "green", min_area: int = 120):
+    """Largest blob of the marker colour (e.g. a green tape flag on the trigger wire).
+    Returns (centre_xy, size_px, box) or None."""
+    if img is None or colour not in WIRE_HSV:
+        return None
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    m = np.zeros(hsv.shape[:2], np.uint8)
+    for lo, hi in WIRE_HSV[colour]:
+        m |= cv2.inRange(hsv, np.array(lo), np.array(hi))
+    m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    cnts, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    cnts = [c for c in cnts if cv2.contourArea(c) >= min_area]
+    if not cnts:
+        return None
+    c = max(cnts, key=cv2.contourArea)
+    x, y, w, h = cv2.boundingRect(c)
+    return (x + w / 2, y + h / 2), float(max(w, h)), (x, y, x + w, y + h)
+
+
 def read_card_colour(img: np.ndarray, zone, min_fraction: float = 0.18):
     """Colour of the clue card inside `zone` (x1,y1,x2,y2 as fractions of the frame).
     Returns (colour or None, {colour: fraction of zone})."""

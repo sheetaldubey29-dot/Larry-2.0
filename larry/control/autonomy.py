@@ -25,7 +25,7 @@ import time
 import cv2
 import numpy as np
 
-from ..vision.detection import WIRE_HSV, read_card_colour
+from ..vision.detection import WIRE_HSV, find_marker, read_card_colour
 
 IDLE, SEARCHING, LOOKING, AWAITING, PROBING, SERVOING, TOUCHED, RETREATING, DONE, FAILED, ABORTED = (
     "IDLE", "SEARCHING", "LOOKING", "AWAITING_APPROVAL", "PROBING", "SERVOING", "TOUCHED", "RETREATING",
@@ -62,6 +62,10 @@ class FindAndTouch:
         self.move_ms = int(a.get("step_move_ms", 450))
         self.touch_size = a.get("touch_size_px", {"sim": 70, "webcam": 110})
         self.finger_px = a.get("finger_px", {"sim": [320, 383], "webcam": [345, 360]})
+        # Trigger-wire marker (e.g. green tape flag). On a busy real prop the wire detector
+        # jumps between look-alike wires; a unique marker gives a steady target to home in on.
+        self.marker = a.get("marker_colour", {}).get("webcam") if isinstance(a.get("marker_colour"), dict) \
+            else a.get("marker_colour")
         self.centre_joints = (6, 3)        # base swings view sideways, wrist tilts it up/down
         self.approach_joints = (4, 5)      # elbow / shoulder: candidates for "move closer"
         self.reset()
@@ -189,6 +193,9 @@ class FindAndTouch:
         # for a frame or two (detector flicker) still counts as seen.
         if not self.target:
             return None
+        if self.target.get("marker") and self._use_marker():
+            mk = find_marker(self.rt.last_frame, self.marker)
+            return None if mk is None else (np.array(mk[0], float), mk[1])
         lx, ly = self.target["px"]
 
         def raw(t):
@@ -202,7 +209,20 @@ class FindAndTouch:
         size = max(t.box[2] - t.box[0], t.box[3] - t.box[1])
         return np.array(raw(t), float), float(size)
 
+    def _use_marker(self) -> bool:
+        return bool(self.marker) and self.rt.source != "sim"
+
     def _choose_target(self):
+        if self._use_marker():
+            mk = find_marker(self.rt.last_frame, self.marker)
+            if mk is None:
+                return None, None
+
+            class _T:  # minimal stand-in for a track
+                pass
+            t = _T()
+            t.cls, t.centre, t.box, t.conf = f"tab_{self.marker}", mk[0], mk[2], 1.0
+            return t, f"it is tagged with the {self.marker} marker"
         tracks = [t for t in self.rt.tracks if t.confirmed and t.cls.startswith("tab_")]
         if not tracks:
             return None, None
@@ -256,11 +276,13 @@ class FindAndTouch:
             self._looks += 1
             if self._looks > 8:
                 self.phase = FAILED
-                self._say("I can see the device but I cannot pick out any wires.", "warn")
+                self._say(f"I can see the device but I cannot find the {self.marker} marker on the trigger wire."
+                          if self._use_marker() else "I can see the device but I cannot pick out any wires.", "warn")
             self._seq_mark = None
             return
         colour = tr.cls[4:]
-        self.target = {"cls": tr.cls, "colour": colour, "px": [float(v) for v in tr.centre], "reason": reason}
+        self.target = {"cls": tr.cls, "colour": colour, "px": [float(v) for v in tr.centre], "reason": reason,
+                       "marker": self._use_marker()}
         self._token = self.rt.sup.issue_approval_request()
         self.phase = AWAITING
         self._say(f"I found the device. The suspect wire is the {colour} wire, because {reason}. "

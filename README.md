@@ -14,6 +14,9 @@ watched from a browser control station.
 
 ## Demo videos
 
+**▶ [Watch the demo reel](media/demo/larry-demo-reel.mp4)** (2:06, captioned, no audio). The
+full recordings are below. Rebuild the reel with `python media/make_reel.py`.
+
 | Video | What it shows |
 |---|---|
 | [Find and label the trigger wire](media/demo/larry-find-and-label-trigger-wire.mp4) (3:47) | Larry searches with his head camera, finds the prop and marks **TRIGGER WIRE · REMOVE**; the control station during real-arm runs |

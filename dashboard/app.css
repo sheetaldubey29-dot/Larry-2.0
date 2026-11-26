@@ -64,6 +64,7 @@ button { font-family: var(--sans); }
 .state-pill.SAFE_HOLD { color: var(--amber); border-color: var(--amber); background: var(--amber-bg); animation: pulse 1.2s infinite; }
 .state-pill.ESTOP { color: #fff; border-color: var(--red); background: var(--red); animation: pulse 0.8s infinite; }
 @keyframes pulse { 50% { opacity: .65; } }
+.reset-btn { padding: 11px 14px; font-size: 12px; letter-spacing: .14em; border-color: rgba(226, 167, 59, .7); color: var(--amber); background: var(--amber-bg); }
 .estop {
   background: radial-gradient(circle at 50% 40%, #f0624c, #b3301f); color: #fff; border: 2px solid #ff8a76;
   font-weight: 800; letter-spacing: .14em; padding: 11px 20px; cursor: pointer; font-size: 14px;

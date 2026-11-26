@@ -682,6 +682,9 @@ async function loadTrials() {
 
 // ------------------------------------------------------------------ wiring
 $("btn-estop").onclick = () => send("estop");
+$("btn-reset-larry").onclick = () => {
+  if (confirm("Reset Larry? This stops any task, clears E-STOP / SAFE HOLD and slowly moves the arm back to its watch position. Make sure the area is clear.")) send("reset_larry");
+};
 $("btn-reset-estop").onclick = () => send("reset_estop");
 $("btn-resume").onclick = () => send("resume");
 $("btn-abort").onclick = () => send("abort");

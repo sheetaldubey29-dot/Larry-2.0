@@ -245,6 +245,29 @@ class LarryRuntime:
             self.events.add(lvl, "TRIAL", f"trial {t.trial_id} ({t.mode}, {t.platform}) ended: {outcome} "
                                           f"in {t.duration_s:.1f}s with {t.operator_inputs} operator inputs")
 
+    # ------------------------------------------------------------ reset
+    def reset_larry(self) -> dict:
+        """Stop everything, clear E-STOP / SAFE HOLD and all task state, then slowly
+        return to the watch pose (gripper left as it is)."""
+        self.auto.stop("reset")
+        self.auto.reset()
+        self.mission.cancel("reset")
+        self.mission.reset()
+        self.decision = {"stage": "idle"}
+        if self.trials.current:
+            self._finish_trial("aborted", notes="Larry reset")
+        if self.sup.state == ESTOP and not self.sup.reset_estop():
+            return {"ok": False, "error": "E-STOP cannot be reset: operator link not healthy"}
+        if self.sup.state == "SAFE_HOLD" and not self.sup.resume():
+            return {"ok": False, "error": "SAFE HOLD cannot be cleared: operator link not healthy"}
+        self.mode = "assisted"
+        pose = dict(self.scan_pose if self.mount == "arm" else self.cfg["arm"]["home"])
+        pose.pop(1, None)
+        self.arm.move(pose, max(self.big_ms, 3000))
+        self.events.add("info", "OPERATOR", "RESET LARRY")
+        self._say("Larry reset. Returning to my watch position.")
+        return {"ok": True}
+
     # ------------------------------------------------------------ Larry's decision
     def _say(self, text: str, level: str = "info") -> None:
         """Larry 'speaks': the dashboard reads LARRY events aloud."""
@@ -361,7 +384,8 @@ class LarryRuntime:
     def command(self, msg: dict) -> dict:
         cmd = msg.get("cmd")
         # While FIND & TOUCH runs, only approve/deny/abort/E-STOP (and status) may interrupt it
-        if cmd not in ("heartbeat", "estop", "reset_estop", "resume", "abort", "approve", "deny", "end_trial") \
+        if cmd not in ("heartbeat", "estop", "reset_estop", "resume", "abort", "approve", "deny", "end_trial",
+                       "reset_larry") \
                 and self.auto.active:
             return {"ok": False, "error": "Larry is busy with FIND & TOUCH - press ABORT or E-STOP first"}
         with self.lock:
@@ -442,6 +466,8 @@ class LarryRuntime:
                 return {"ok": True}
             if cmd in ("jog", "grip", "home"):
                 return self._manual(cmd, msg)
+            if cmd == "reset_larry":
+                return self.reset_larry()
             if cmd == "defuse":
                 return self.start_defuse()
             if cmd == "teach_pose":

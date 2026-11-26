@@ -12,3 +12,8 @@ yolo11n.pt
 
 # demo-film intermediate files
 media/build/
+
+# kept on this computer only (not published)
+legacy/
+media/demo/*.mp4
+!media/demo/larry-2.0-demo-film.mp4

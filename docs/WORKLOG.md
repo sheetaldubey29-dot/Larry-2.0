@@ -4,13 +4,12 @@
 - **Larry 2.0 doc** (Google Docs, school account): problem statement, requirements,
   constraints, two papers (IJERT 2015 gesture arm; JCHPS 2017 drone arm), the gaps
   Larry should fill, payload torque analysis, business-model notes.
-- **"Robots in defense industry" chat** (research notes; the conversation
-  meant by "Robotics in Defense"): picked the camera-guided EOD training robot with a mock
+- **"Robotics in Defense" research notes**: picked the camera-guided EOD training robot with a mock
   device, human-in-the-loop, manual-vs-assisted measurement, and the Jetson Nano as
   a later step.
 - **Existing code:** `OneDrive\Desktop\jetson-jcc` (speech_demo, ai_solution, ai_template,
   rockpaperscissors) and Classroom "Jetson Robotics Code" (colour_bead_text,
-  colour_detector, follow_demo). Copied unchanged into `legacy/`; originals not modified.
+  colour_detector, follow_demo). Kept locally for reference (not published); originals not modified.
 
 ## Environment (verified 2026-11-25)
 - Lenovo 21KH, Intel i7-1355U (10 cores / 12 threads), 16 GB RAM, 684 GB free on C:

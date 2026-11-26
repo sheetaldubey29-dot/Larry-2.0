@@ -1,6 +1,6 @@
 # Larry 2.0 — human-supervised EOD training robot
 
-**Guardian Autonomous** · school robotics project · inert training props only
+**Guardians Autonomous** · school robotics project · inert training props only
 
 Larry is a 5-DOF robotic arm (Hiwonder xArm, Jetson Infinity kit) with a camera on
 its hand. It **looks around, finds a mock "bomb" (an inert Arduino-car training
@@ -12,24 +12,13 @@ watched from a browser control station.
 > breadboard, a switch). There are no weapon, disruptor or targeting functions, and
 > none should be added. A human approves every move toward the device.
 
-## Demo videos
+## Demo film (2:27)
 
-**🎬 [Watch the narrated demo film](media/demo/larry-2.0-demo-film.mp4)** (2:27, voice-over, music, real U.S. DoD EOD footage from DVIDS,
-Guardians Autonomous branding: why it matters → the problem → find → identify → human approval →
-teach and grip). Rebuild it with `python media/make_demo_film.py` (needs the source clips and the
-offline Piper voice; see the top of the script).
+[![Larry 2.0 demo film: click to watch](media/demo/larry-2.0-demo-film-poster.jpg)](media/demo/larry-2.0-demo-film.mp4)
 
-**⚡ [Watch the 1-minute version](media/demo/larry-2.0-demo-film-60s.mp4)** (build it with
-`python media/make_demo_film.py --short`).
-
-**▶ [Watch the demo reel](media/demo/larry-demo-reel.mp4)** (2:06, captioned, no audio). The
-full recordings are below. Rebuild the reel with `python media/make_reel.py`.
-
-| Video | What it shows |
-|---|---|
-| [Find and label the trigger wire](media/demo/larry-find-and-label-trigger-wire.mp4) (3:47) | Larry searches with his head camera, finds the prop and marks **TRIGGER WIRE · REMOVE**; the control station during real-arm runs |
-| [Teaching and the dashboard](media/demo/larry-teach-and-dashboard.mp4) (0:34) | Teaching Larry the wire's above / touch / grip positions; event log, trial results, model evaluation, architecture |
-| [Control station tour](media/demo/larry-control-station-tour-short.mp4) (0:09) | Quick tour of the panels |
+**🎬 [Watch the demo film](media/demo/larry-2.0-demo-film.mp4)** — why it matters → the problem →
+meet Larry → find → identify → human approval → teach and grip. Narrated, with Larry's own voice
+lines and real U.S. Department of Defense EOD footage (DVIDS, public domain; no DoD endorsement implied).
 
 ## The problem
 
@@ -217,7 +206,7 @@ ml/               generate_dataset, train, evaluate
 config/           larry.yaml (all tunables; MEASURE = must measure on hardware)
 docs/             architecture, decisions, model card, test protocol, work log
 reports/          dataset + evaluation outputs (shown on the dashboard)
-legacy/           untouched copies of the team's earlier scripts
+media/            demo film + the script that builds it (make_demo_film.py)
 tests/            pytest suite
 ```
 

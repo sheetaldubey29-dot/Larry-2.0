@@ -372,15 +372,10 @@ can delay the heartbeat and trigger SAFE HOLD; that's safe, just surprising).
 GitHub Desktop is already installed and the project is already a Git repository.
 
 ### 7.1 Before you publish — check these
-1. **Code that isn't yours:** `legacy/classroom/` holds scripts from your
-   class. **Ask
-   before publishing them**, or delete that folder first. `legacy/jetson-jcc/`
-   is the same situation.
-2. **Your email:** the commits so far use your Gmail address, which becomes
-   visible in a public repository. To hide it: GitHub → Settings → Emails → "Keep my
-   email address private", and use the `@users.noreply.github.com` address in
-   GitHub Desktop → File → Options → Git. Earlier commits keep the old address;
-   ask if you want help rewriting them.
+1. **Code that isn't yours:** earlier class scripts are kept on your computer only
+   (ignored by Git); don't publish other people's code without asking them.
+2. **Your email:** commits use your GitHub `@users.noreply.github.com` address, so
+   your personal email stays private.
 3. **Photos:** no faces or personal items in `data/real/` (or keep that folder out
    of the repository).
 4. **License:** decide how others may use your code (MIT is the common simple choice).

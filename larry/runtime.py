@@ -21,6 +21,7 @@ from .control.kinematics import ArmKinematics
 from .control.mission import ABORTED, AWAITING_APPROVAL, COMPLETE, EXECUTING, IDLE, PAUSED, MissionController
 from .control.payload import payload_table
 from .control.safety import ESTOP, Supervisor
+from .control.taught import TaughtPoses
 from .events import EventLog
 from .hardware import open_arm
 from .hardware.sim_arm import SimArm
@@ -49,6 +50,8 @@ class LarryRuntime:
         self.sup = Supervisor(cfg, self.events)
         self.mission = MissionController(cfg, self.kin, self.sup, self.events)
         self.trials = TrialLogger(trials_path or ROOT / "data" / "trials" / "trials.csv")
+        self.taught = TaughtPoses((trials_path.parent / "taught_poses.json") if trials_path
+                                  else ROOT / "config" / "taught_poses.json")
         self.mode = "assisted"
 
         v = cfg["vision"]
@@ -278,6 +281,11 @@ class LarryRuntime:
                     return {"ok": False, "error": "no such track"}
                 if not tr.confirmed:
                     return {"ok": False, "error": "track not confirmed yet"}
+                colour = tr.cls[4:] if tr.cls.startswith("tab_") else None
+                if colour and colour in self.taught.ready_colours():
+                    # taught poses exist for this wire: replay them (no camera->table maths)
+                    self.trials.count_input()
+                    return {"ok": self.mission.select_taught(colour, self.taught, tr.track_id)}
                 if self.mount == "arm" and not self.at_scan_pose():
                     return {"ok": False, "error": "arm camera: move to SCAN POSE first"}
                 self.trials.count_input()
@@ -294,6 +302,39 @@ class LarryRuntime:
                 return {"ok": True}
             if cmd in ("jog", "grip", "home"):
                 return self._manual(cmd, msg)
+            if cmd == "teach_pose":
+                name = str(msg.get("name", "")).strip()
+                if not name or self.mission.phase in (EXECUTING, PAUSED):
+                    return {"ok": False, "error": "need a pose name, and not while executing"}
+                pos = {s.servo_id: s.position for s in self._status.servos}
+                if any(v is None for v in pos.values()):
+                    return {"ok": False, "error": "no position reading from every servo"}
+                self.taught.save(name, pos)
+                src = "REAL ARM" if self.platform == "hardware" else "SIM ARM"
+                self.events.add("ok", "OPERATOR", f"taught pose '{name}' saved ({src}): "
+                                + " ".join(f"S{k}={v}" for k, v in sorted(pos.items())))
+                return {"ok": True}
+            if cmd == "delete_pose":
+                ok = self.taught.delete(str(msg.get("name", "")))
+                if ok:
+                    self.events.add("info", "OPERATOR", f"taught pose '{msg.get('name')}' deleted")
+                return {"ok": ok}
+            if cmd == "goto_pose":
+                pose = self.taught.get(str(msg.get("name", "")))
+                if pose is None:
+                    return {"ok": False, "error": "no such taught pose"}
+                if self.mode != "manual" or not self.sup.motion_allowed or self.mission.phase in (EXECUTING, PAUSED):
+                    return {"ok": False, "error": "go-to-pose needs MANUAL mode and NOMINAL"}
+                self.trials.count_input()
+                self.arm.move(pose, 1800)
+                self.events.add("info", "OPERATOR", f"moving to taught pose '{msg.get('name')}'")
+                return {"ok": True}
+            if cmd == "run_taught":
+                colour = str(msg.get("colour", ""))
+                if self.mode != "assisted":
+                    return {"ok": False, "error": "switch to ASSISTED mode to run a taught pull"}
+                self.trials.count_input()
+                return {"ok": self.mission.select_taught(colour, self.taught, msg.get("track_id"))}
             if cmd == "scan_pose":
                 if not self.sup.motion_allowed or self.mission.phase in (EXECUTING, PAUSED):
                     return {"ok": False, "error": "motion not allowed"}
@@ -386,6 +427,7 @@ class LarryRuntime:
                 },
                 "safety": self.sup.snapshot(),
                 "mission": self.mission.snapshot(),
+                "taught": self.taught.snapshot(),
                 "vision": {
                     "source": self.source, "detector": self.detector_name,
                     "mount": self.mount, "at_scan_pose": self.at_scan_pose(),

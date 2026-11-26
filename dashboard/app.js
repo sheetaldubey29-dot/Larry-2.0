@@ -322,14 +322,61 @@ function renderArm(a, s, m) {
   }
   setDisabled("btn-grip", !manualOk);
   setDisabled("btn-home", !manualOk);
+  renderTaught(manualOk, s, m);
   $("manual-hint").textContent = tel.mode === "manual" ? "Each jog / grip / home press counts as one operator input." : "Jog controls are enabled in MANUAL mode only.";
 }
+let jogStep = 25, teachColour = "red";
 $("servo-list").addEventListener("click", (ev) => {
   const b = ev.target.closest(".jog button");
   if (!b || b.disabled) return;
   const sid = Number(b.closest(".servo").dataset.sid);
-  send("jog", { servo: sid, delta: Number(b.dataset.d) * 25 });
+  send("jog", { servo: sid, delta: Number(b.dataset.d) * jogStep });
 });
+$("jog-step").addEventListener("click", (ev) => {
+  const b = ev.target.closest("button[data-step]");
+  if (!b) return;
+  jogStep = Number(b.dataset.step);
+  $("jog-step").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+});
+$("teach-colour").addEventListener("click", (ev) => {
+  const b = ev.target.closest("button[data-c]");
+  if (!b) return;
+  teachColour = b.dataset.c;
+  $("teach-colour").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+});
+$("btn-teach-above").onclick = () => send("teach_pose", { name: `above_${teachColour}` });
+$("btn-teach-grasp").onclick = () => send("teach_pose", { name: `grasp_${teachColour}` });
+$("btn-teach-bin").onclick = () => send("teach_pose", { name: "bin" });
+$("btn-teach-grip").onclick = () => send("teach_pose", { name: "grip_closed" });
+$("taught-table").addEventListener("click", (ev) => {
+  const b = ev.target.closest("button[data-act]");
+  if (!b || b.disabled) return;
+  if (b.dataset.act === "del" && !confirm(`Delete taught pose '${b.dataset.name}'?`)) return;
+  send(b.dataset.act === "go" ? "goto_pose" : "delete_pose", { name: b.dataset.name });
+});
+$("taught-run").addEventListener("click", (ev) => {
+  const b = ev.target.closest("button[data-pull]");
+  if (b && !b.disabled) send("run_taught", { colour: b.dataset.pull });
+});
+
+function renderTaught(manualOk, s, m) {
+  const t = tel.taught || { poses: {}, ready: [] };
+  const busy = ["EXECUTING", "PAUSED"].includes(m.phase);
+  ["btn-teach-above", "btn-teach-grasp", "btn-teach-bin", "btn-teach-grip"].forEach((id) => setDisabled(id, busy));
+  const rows = Object.entries(t.poses).sort().map(([name, p]) => {
+    const sv = Object.entries(p.servos).map(([k, v]) => `${k}:${v}`).join(" ");
+    return `<tr><td>${esc(name)}</td><td class="dim">${sv}</td>
+      <td><button data-act="go" data-name="${esc(name)}" ${manualOk ? "" : "disabled"} title="MANUAL mode: move the arm to this pose">GO</button>
+          <button data-act="del" data-name="${esc(name)}">×</button></td></tr>`;
+  }).join("") || `<tr><td class="dim">No taught poses yet.</td></tr>`;
+  const tb = $("taught-table").querySelector("tbody");
+  if (tb.dataset.h !== rows) { tb.innerHTML = rows; tb.dataset.h = rows; }
+  const canRun = tel.mode === "assisted" && s.state === "NOMINAL" && !busy && m.phase !== "AWAITING_APPROVAL";
+  const runs = t.ready.map((c) => `<button class="btn pull" data-pull="${c}" ${canRun ? "" : "disabled"}>PULL ${c.toUpperCase()} WIRE</button>`).join("")
+    || `<span class="small dim">Teach ABOVE + GRASP for a wire to enable its PULL button.</span>`;
+  const rr = $("taught-run");
+  if (rr.dataset.h !== runs) { rr.innerHTML = runs; rr.dataset.h = runs; }
+}
 
 // ------------------------------------------------------------------ power & diag
 function renderPower(p) {

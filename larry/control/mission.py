@@ -117,6 +117,57 @@ class MissionController:
         s.append(Step("retreat home", dict(self.home), 1500))
         return plan
 
+    def build_taught_plan(self, colour: str, taught, track_id: int | None) -> Plan:
+        """Pull-a-wire sequence from TAUGHT servo poses (no inverse kinematics)."""
+        above, grasp = taught.get(f"above_{colour}"), taught.get(f"grasp_{colour}")
+        if above is None or grasp is None:
+            raise PlanError(f"teach 'above' and 'grasp' poses for the {colour} wire first")
+        closed = (taught.get("grip_closed") or {}).get(1, self.g_closed)
+        opened = dict(above)
+        opened[1] = self.g_open
+        grasp_open = dict(grasp)
+        grasp_open[1] = self.g_open
+        grasp_closed = dict(grasp)
+        grasp_closed[1] = closed
+        above_closed = dict(above)
+        above_closed[1] = closed
+        plan = Plan(f"tab_{colour}", track_id, (0.0, 0.0))
+        s = plan.steps
+        s += [Step("open gripper above wire (taught)", opened, 1800),
+              Step("lower to wire (taught)", grasp_open, 1500),
+              Step("close gripper", grasp_closed, 900),
+              Step("pull wire up (taught)", above_closed, 1500)]
+        bin_pose = taught.get("bin")
+        if bin_pose is not None:
+            b = dict(bin_pose)
+            b[1] = closed
+            s.append(Step("move to bin (taught)", b, 1800))
+            b2 = dict(bin_pose)
+            b2[1] = self.g_open
+            s.append(Step("release wire", b2, 800))
+        else:
+            o = dict(above)
+            o[1] = self.g_open
+            s.append(Step("release wire", o, 800))
+        s.append(Step("return to start", dict(self.home), 1800))
+        return plan
+
+    def select_taught(self, colour: str, taught, track_id: int | None) -> bool:
+        if self.phase in (EXECUTING, PAUSED):
+            self.events.add("warn", "MISSION", "cannot select a new target while executing")
+            return False
+        try:
+            plan = self.build_taught_plan(colour, taught, track_id)
+        except PlanError as e:
+            self.phase, self.plan, self.last_reject = REJECTED, None, str(e)
+            self.events.add("warn", "MISSION", f"plan rejected: {e}")
+            return False
+        plan.token = self.sup.issue_approval_request()
+        self.plan, self.phase, self.last_reject = plan, AWAITING_APPROVAL, None
+        self.events.add("info", "MISSION", f"TAUGHT pull of the {colour} wire - {len(plan.steps)} steps "
+                                           f"awaiting operator approval")
+        return True
+
     # ---------------------------------------------------------------- operator API
     def select(self, cls: str, xy: tuple[float, float], track_id: int | None) -> bool:
         if self.phase in (EXECUTING, PAUSED):

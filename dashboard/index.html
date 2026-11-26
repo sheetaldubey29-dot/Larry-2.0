@@ -134,9 +134,34 @@
       <span class="mono small dim" id="arm-tip">TIP —</span></h2>
     <div class="servo-list" id="servo-list"></div>
     <div class="btn-row manual-only">
+      <span class="small dim">JOG STEP</span>
+      <span class="seg mini" id="jog-step">
+        <button data-step="10">10</button><button data-step="25" class="on">25</button><button data-step="50">50</button><button data-step="100">100</button>
+      </span>
       <button class="btn" id="btn-grip">TOGGLE GRIP</button>
       <button class="btn" id="btn-home">HOME</button>
-      <span class="dim small" id="manual-hint">Jog controls are enabled in MANUAL mode only.</span>
+    </div>
+    <div class="dim small" id="manual-hint" style="margin-top:6px">Jog controls are enabled in MANUAL mode only.</div>
+
+    <div class="teach">
+      <div class="teach-head">TEACH &amp; REPEAT <span class="tag olive">NO IK NEEDED</span></div>
+      <div class="btn-row">
+        <span class="small dim">WIRE</span>
+        <span class="seg mini" id="teach-colour">
+          <button data-c="red" class="on">RED</button><button data-c="blue">BLUE</button><button data-c="yellow">YELLOW</button><button data-c="green">GREEN</button><button data-c="white">WHITE</button>
+        </span>
+      </div>
+      <div class="btn-row">
+        <button class="btn small" id="btn-teach-above">SAVE ABOVE</button>
+        <button class="btn small" id="btn-teach-grasp">SAVE GRASP</button>
+        <button class="btn small" id="btn-teach-bin">SAVE BIN</button>
+        <button class="btn small" id="btn-teach-grip">SAVE GRIP CLOSED</button>
+      </div>
+      <table class="tbl compact" id="taught-table"><tbody></tbody></table>
+      <div class="btn-row" id="taught-run"></div>
+      <p class="note">Jog the real arm (MANUAL) to just above a wire end and press SAVE ABOVE, then lower it so the open
+        fingers surround the wire end and press SAVE GRASP. Jog the gripper (S1) until it holds the wire and press SAVE GRIP CLOSED.
+        Then in ASSISTED mode press PULL, or click that wire in the camera view, and approve.</p>
     </div>
   </section>
 

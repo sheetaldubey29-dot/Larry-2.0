@@ -229,6 +229,13 @@ button { font-family: var(--sans); }
 .servo .jog button:disabled { opacity: .25; cursor: not-allowed; }
 .servo .jog button:hover:not(:disabled) { border-color: var(--olive); color: var(--olive-hi); }
 
+.teach { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
+.teach-head { font-size: 10.5px; letter-spacing: .2em; color: var(--olive-hi); font-weight: 600; display: flex; gap: 8px; align-items: center; }
+#taught-table td button { background: transparent; border: 1px solid var(--line2); color: var(--dim); cursor: pointer; font-size: 10px; padding: 1px 6px; }
+#taught-table td button:hover:not(:disabled) { color: var(--olive-hi); border-color: var(--olive); }
+#taught-table td button:disabled { opacity: .3; cursor: not-allowed; }
+.btn.pull { border-color: rgba(82, 196, 208, .6); color: var(--cyan); }
+
 /* ---------------- map / power ---------------- */
 .map { width: 100%; height: 360px; display: block; background: #0b0d0b; border: 1px solid var(--line); }
 .power { display: grid; grid-template-columns: 34px 1fr; grid-template-rows: auto 46px; gap: 6px 10px; align-items: center; }

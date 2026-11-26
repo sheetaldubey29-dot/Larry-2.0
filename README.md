@@ -14,6 +14,11 @@ watched from a browser control station.
 
 ## Demo videos
 
+**🎬 [Watch the narrated demo film](media/demo/larry-2.0-demo-film.mp4)** (2:28, voice-over, music,
+Guardians Autonomous branding: why it matters → the problem → find → identify → human approval →
+teach and grip). Rebuild it with `python media/make_demo_film.py` (needs the source clips and the
+offline Piper voice; see the top of the script).
+
 **▶ [Watch the demo reel](media/demo/larry-demo-reel.mp4)** (2:06, captioned, no audio). The
 full recordings are below. Rebuild the reel with `python media/make_reel.py`.
 

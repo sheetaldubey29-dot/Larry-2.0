@@ -12,6 +12,8 @@ arm:
   # wires on the white sheet (S3 487 -> 842 in +60 steps).
   scan_pose: {1: 657, 2: 496, 3: 842, 4: 714, 5: 509, 6: 492}
   scan_pose_tolerance: 20         # servo units; selection is only allowed within this
+  # Simulator-only watch pose (the real arm's numbers mean nothing to the sim geometry)
+  scan_pose_sim: {1: 500, 2: 500, 3: 906, 4: 189, 5: 614, 6: 499}
   # Servo roles, taken from the legacy scripts (speech_demo.py, follow_demo.py)
   servos:
     1: {name: gripper,     min: 0,   max: 1000}   # 0 = open, ~700-900 = closed
@@ -78,6 +80,25 @@ workspace:
   rehearsal_offset_cm: 0.0
   pull_distance_cm: 4.0
   safe_bin_xy_cm: [-14.0, 14.0]
+
+autonomy:
+  # FIND -> LOOK -> PICK WIRE -> APPROVE -> TOUCH (camera-guided, no arm maths needed)
+  search_sweep_units: 150         # base swings +-150 units (~36 deg) around the watch pose
+  search_step_units: 50
+  min_device_score: 0.01          # share of the view that must be coloured wire
+  wire_priority: [red, yellow, blue, green]   # suspect wire when no clue card is visible
+  probe_units: 20                 # size of the 'which way does this joint move the view' nudge
+  max_step_units: 30              # largest single correction step
+  approach_step_units: 15         # each 'move closer' step
+  max_servo_steps: 70
+  max_approach_travel_units: 350  # safety limit on how far it may reach
+  step_move_ms: 450
+  centre_tolerance_px: 28
+  # When the wire looks this big (px) and sits at the fingertips, it counts as touched.
+  # MEASURE on the real camera: hold a connector between the open fingertips and read its size.
+  touch_size_px: {sim: 50, webcam: 110}
+  # Where the fingertips are in the camera image. MEASURE on the real camera.
+  finger_px: {sim: [320, 383], webcam: [345, 360]}
 
 defuse:
   # Where Larry looks for the clue card in the camera image (fractions of width/height:

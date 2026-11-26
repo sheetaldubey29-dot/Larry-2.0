@@ -126,6 +126,14 @@ class SimWorld:
             cv2.rectangle(img, (int(u + s * gap - 4), int(v - 14)), (int(u + s * gap + 4), int(v + 6)), (90, 90, 95), 1)
         cv2.rectangle(img, (int(u - gap - 6), int(v - 24)), (int(u + gap + 6), int(v - 14)), (120, 120, 125), -1)
 
-    def render(self) -> np.ndarray:
-        img, _, _ = render(self.spec, self.frame_rng, overlay_fn=self._draw_tool)
-        return img
+    def render(self, arm_camera_pose=None) -> np.ndarray:
+        """Overhead view, or (arm_camera_pose = (tip_xyz, yaw_deg, pitch_deg)) the view
+        from a camera mounted on Larry's hand."""
+        if arm_camera_pose is None:
+            img, _, _ = render(self.spec, self.frame_rng, overlay_fn=self._draw_tool)
+            return img
+        from .arm_camera import render_arm_view
+
+        overhead, _, _ = render(self.spec, self.frame_rng)
+        tip, yaw, pitch = arm_camera_pose
+        return render_arm_view(overhead, self.calib.H, tip, yaw, pitch, self.spec.table_bgr)

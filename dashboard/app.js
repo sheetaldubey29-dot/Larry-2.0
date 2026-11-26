@@ -133,7 +133,7 @@ function renderSupervision(s, m) {
   } else {
     tc.innerHTML = `<div class="dim small">${tel.mode === "assisted" ? "NO TARGET SELECTED — click a confirmed detection in the camera view" : "MANUAL MODE — jog joints from the Manipulator panel"}</div>`;
   }
-  const awaiting = m.phase === "AWAITING_APPROVAL" && s.approval_pending;
+  const awaiting = (m.phase === "AWAITING_APPROVAL" || (tel.auto && tel.auto.phase === "AWAITING_APPROVAL")) && s.approval_pending;
   $("sv-approve").hidden = !awaiting;
   if (awaiting) {
     const left = Math.max(0, s.approval_ttl_s - (s.approval_age_s || 0));
@@ -164,6 +164,20 @@ function renderSupervision(s, m) {
 
 const WIRE_CSS = { red: "#e0533f", blue: "#4f93e6", yellow: "#e8cf3a", green: "#6dbb4a", white: "#e6e6e6" };
 function renderDecision(s, m) {
+  const a = tel.auto || { phase: "IDLE" };
+  const autoBusy = !["IDLE", "DONE", "FAILED", "ABORTED"].includes(a.phase);
+  setDisabled("btn-find", autoBusy || s.state !== "NOMINAL" || ["EXECUTING", "PAUSED", "AWAITING_APPROVAL"].includes(m.phase));
+  if (a.phase !== "IDLE") {
+    const box = $("decision");
+    const cls = a.phase === "FAILED" || a.phase === "ABORTED" ? "warn" : "ok";
+    const tgt = a.target ? ` · target <b style="color:${WIRE_CSS[a.target.colour] || "#fff"}">${esc(a.target.colour.toUpperCase())} WIRE</b>` +
+      (a.target.size ? ` · size ${a.target.size}px · off-centre ${a.target.err_px ?? "—"}px` : "") : "";
+    const html = `<b class="${cls === "warn" ? "c-warn" : "c-cyan"}">${esc(a.phase.replace("_", " "))}</b>${tgt}<br><span class="small">${esc(a.message)}</span>` +
+      (a.phase === "AWAITING_APPROVAL" ? `<br><b class="c-warn">Press APPROVE PLAN to let Larry touch it.</b>` : "");
+    box.className = `decision ${cls}`;
+    if (box.dataset.h !== html) { box.innerHTML = html; box.dataset.h = html; }
+    if (autoBusy) { setDisabled("btn-defuse", true); return; }
+  }
   const d = tel.decision || { stage: "idle" };
   const busy = ["looking", "awaiting_approval", "executing"].includes(d.stage) || ["EXECUTING", "PAUSED"].includes(m.phase);
   setDisabled("btn-defuse", busy || s.state !== "NOMINAL");
@@ -647,6 +661,7 @@ $("btn-deny").onclick = () => send("deny");
 $("btn-grip").onclick = () => send("grip");
 $("btn-scan").onclick = () => send("scan_pose");
 $("btn-defuse").onclick = () => send("defuse");
+$("btn-find").onclick = () => send("find_defuse");
 $("btn-home").onclick = () => send("home");
 $("btn-trial-start").onclick = () => send("start_trial");
 $("btn-new-scene").onclick = () => send("new_scene");

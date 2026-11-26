@@ -28,7 +28,7 @@ def test_arm_mounted_camera_requires_scan_pose(cfg, tmp_path):
                      rt.mission.phase == "AWAITING_APPROVAL")
         # the plan ends back at the scan pose, not at home
         last = rt.mission.plan.steps[-1].servos
-        assert all(last[s] == v for s, v in cfg["arm"]["scan_pose"].items())
+        assert all(last[s] == v for s, v in rt.scan_pose.items())
         assert rt.telemetry()["vision"]["mount"] == "arm"
     finally:
         rt.stop()

@@ -21,6 +21,7 @@ from .control.kinematics import ArmKinematics
 from .control.mission import ABORTED, AWAITING_APPROVAL, COMPLETE, EXECUTING, IDLE, PAUSED, MissionController
 from .control.payload import payload_table
 from .control.safety import ESTOP, Supervisor
+from .control.autonomy import FindAndTouch
 from .control.taught import TaughtPoses
 from .events import EventLog
 from .hardware import open_arm
@@ -62,6 +63,7 @@ class LarryRuntime:
         self.big_ms = int(cfg["arm"].get("big_move_ms", 1800)) if self.platform == "hardware" else 1500
         if self.platform == "hardware" and not self.ik_allowed:
             self.events.add("warn", "ARM", "real arm: automatic aiming OFF (not calibrated) - only TAUGHT poses will be used")
+        self.auto = FindAndTouch(self, cfg)
         self._decide_after: float | None = None
         self.last_frame = None
         self.mode = "assisted"
@@ -72,6 +74,8 @@ class LarryRuntime:
         # pose, so tasks start and end there and selection is refused elsewhere.
         self.mount = v.get("mount", "overhead")
         self.scan_pose = dict(cfg["arm"].get("scan_pose", cfg["arm"]["home"]))
+        if self.platform == "sim" and "scan_pose_sim" in cfg["arm"]:
+            self.scan_pose = dict(cfg["arm"]["scan_pose_sim"])   # the real arm's pose means nothing to the sim geometry
         self.scan_tol = int(cfg["arm"].get("scan_pose_tolerance", 20))
         if self.mount == "arm":
             self.mission.home = dict(self.scan_pose)
@@ -87,7 +91,9 @@ class LarryRuntime:
                 self.events.add("ok", "VISION", f"webcam {v.get('webcam_index', 0)} opened ({backend})")
         if self.source == "sim":
             self.world = SimWorld(self.calib, cfg["workspace"]["pull_distance_cm"])
-        self.detectors = {"hsv": HSVBaseline(), "wires": WireEndDetector()}
+        # an arm camera sees tabs much larger when close, so allow bigger blobs there
+        self.detectors = {"hsv": HSVBaseline(max_area=12000 if self.mount == "arm" else 2200),
+                          "wires": WireEndDetector()}
         try:
             det = make_detector(cfg, ROOT)
             self.detectors[det.name] = det
@@ -190,11 +196,16 @@ class LarryRuntime:
             self.mission.tick(self.arm, st, visible)
             self._auto_finish_trial()
             self._decision_step(st)
+            self.auto.tick(st)
 
     def vision_step(self) -> None:
         if self.world is not None:
             with self.lock:
-                frame = self.world.render()
+                if self.mount == "arm" and self.tip_cm and self.joint_angles:
+                    ja = self.joint_angles
+                    frame = self.world.render(arm_camera_pose=(self.tip_cm, ja.yaw, ja.tool_pitch))
+                else:
+                    frame = self.world.render()
         else:
             ok, frame = self.cap.read()
             if not ok:
@@ -356,6 +367,7 @@ class LarryRuntime:
             if cmd == "estop":
                 self.sup.estop(msg.get("reason", "operator E-STOP"))
                 self.arm.hold()
+                self.auto.stop("emergency stop")
                 # an E-STOP ends the task for good: resetting it must never resume the old plan
                 self.mission.cancel("E-STOP")
                 if self.decision.get("stage") in ("looking", "awaiting_approval", "executing"):
@@ -367,6 +379,7 @@ class LarryRuntime:
             if cmd == "resume":
                 return {"ok": self.sup.resume()}
             if cmd == "abort":
+                self.auto.stop("aborted by operator")
                 self.mission.abort(self.arm)
                 return {"ok": True}
             if cmd == "set_mode":
@@ -407,11 +420,19 @@ class LarryRuntime:
                 return {"ok": self.mission.select(tr.cls, self._track_xy(tr), tr.track_id)}
             if cmd == "approve":
                 self.trials.count_input()
+                if self.auto.phase == "AWAITING_APPROVAL":
+                    return {"ok": self.auto.approve()}
                 return {"ok": self.mission.approve(self.arm)}
             if cmd == "deny":
                 self.trials.count_input()
+                self.auto.deny()
                 self.mission.deny()
                 return {"ok": True}
+            if cmd == "find_defuse":
+                if self.mission.phase in (EXECUTING, PAUSED, AWAITING_APPROVAL):
+                    return {"ok": False, "error": "a task is already in progress"}
+                self.trials.count_input()
+                return self.auto.start()
             if cmd == "reset_task":
                 self.mission.reset()
                 return {"ok": True}
@@ -548,6 +569,7 @@ class LarryRuntime:
                 "mission": self.mission.snapshot(),
                 "taught": self.taught.snapshot(),
                 "decision": dict(self.decision),
+                "auto": self.auto.snapshot(),
                 "defuse": {"clue_zone": self.defuse_cfg["clue_zone"], "rules": self.defuse_cfg.get("rules", {})},
                 "vision": {
                     "source": self.source, "detector": self.detector_name,

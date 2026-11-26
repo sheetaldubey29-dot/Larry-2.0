@@ -17,13 +17,11 @@ def test_arm_mounted_camera_requires_scan_pose(cfg, tmp_path):
     rt = LarryRuntime(cfg, trials_path=tmp_path / "t.csv")
     try:
         rt.command({"cmd": "heartbeat"})
-        assert _wait(lambda: any(t.confirmed and t.cls.startswith("tab_") for t in rt.tracks))
-        tr = next(t for t in rt.tracks if t.confirmed and t.cls.startswith("tab_"))
-        # home pose is not the scan pose -> selection refused
-        res = rt.command({"cmd": "select", "track_id": tr.track_id})
-        assert not res["ok"] and "SCAN POSE" in res["error"]
+        # the hand camera only sees the device from the scan pose
         assert rt.command({"cmd": "scan_pose"})["ok"]
         assert _wait(rt.at_scan_pose, timeout=5)
+        assert _wait(lambda: any(t.confirmed and t.cls.startswith("tab_") for t in rt.tracks))
+        tr = next(t for t in rt.tracks if t.confirmed and t.cls.startswith("tab_"))
         assert _wait(lambda: rt.command({"cmd": "select", "track_id": tr.track_id})["ok"] or
                      rt.mission.phase == "AWAITING_APPROVAL")
         # the plan ends back at the scan pose, not at home

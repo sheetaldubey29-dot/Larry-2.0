@@ -50,6 +50,18 @@ SOURCES = {
 }
 SCREEN = {"find", "teach", "tour"}   # letterboxed (keep the whole UI visible), phone clips fill the frame
 
+# Public-domain U.S. DoD footage from DVIDS (dvidshub.net), downloaded with the user's OK.
+# 346839 "EOD Demo and Robots-BROLL", 625035 "Robot Rodeo...", 855894 "Eglin EOD trains new robotic
+# system", 795675 "U.S. Marines with EOD aboard MCAS Iwakuni showcase robots".
+DVIDS = Path.home() / "Videos" / "DVIDS-EOD"
+SOURCES.update({
+    "d_broll": DVIDS / "dvids_346839_eod_demo_broll.mp4",
+    "d_rodeo": DVIDS / "dvids_625035_robot_rodeo.mp4",
+    "d_eglin": DVIDS / "dvids_855894_eglin_robot.mp4",
+    "d_iwakuni": DVIDS / "dvids_795675_iwakuni_robots.mp4",
+})
+CREDIT = "Footage: U.S. Department of Defense / DVIDS (public domain)"
+
 # ---- The film. Each section: title, clips (source, from_s, to_s), lines.
 # A line starting with "LARRY:" is spoken in Larry's voice and shown in his speech box.
 SECTIONS = [
@@ -62,6 +74,11 @@ SECTIONS = [
         ("EOD", "Explosive Ordnance Disposal", "one of the most dangerous jobs in uniform"),
         ("1000s", "of ground robots sent to war zones", "driven remotely, joystick and video only"),
         ("EVERY YEAR", "landmines and unexploded bombs", "kill or injure thousands of civilians"),
+    ], "broll": [   # one list of (source, from_s, to_s) shots per stat
+        [("d_eglin", 45, 51), ("d_eglin", 63, 68.5), ("d_broll", 520, 526)],
+        [("d_eglin", 3, 6), ("d_broll", 340, 346), ("d_broll", 110, 115), ("d_broll", 350, 355)],
+        [("d_iwakuni", 21, 26), ("d_broll", 40, 45), ("d_rodeo", 99, 105), ("d_eglin", 0, 3), ("d_iwakuni", 78, 84)],
+        [("d_broll", 370, 376), ("d_broll", 380, 387), ("d_broll", 390, 396), ("d_broll", 400, 406)],
     ], "lines": [
         "In Iraq and Afghanistan, roadside bombs were the number one killer of American troops.",
         "The people who disarm them, explosive ordnance disposal technicians, do one of the most dangerous jobs in the military.",
@@ -228,16 +245,19 @@ def png_card(kind: str, path: Path, light: bool):
 
 
 def png_stats_bg(path: Path):
-    """Dark navy 'ops display' background: gradient, fine grid, range rings, corner brackets."""
-    im = Image.new("RGB", (W, H), NAVY_D)
+    """Navy 'ops display' layer laid over the real footage: heavier on the left where the text sits,
+    fine grid, range rings, corner brackets and the footage credit."""
+    im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
-    for i in range(H):
-        c = int(0x1a + 0x10 * (1 - abs(i - H / 2) / (H / 2)))
-        d.line([(0, i), (W, i)], fill=(0x0a, c, 0x39 + c // 3))
+    for x in range(W):
+        a = int(235 - 150 * min(1, x / (W * 0.75)))
+        d.line([(x, 0), (x, H)], fill=(10, 26, 57, a))
     for x in range(0, W, 60):
-        d.line([(x, 0), (x, H)], fill=(20, 48, 92))
+        d.line([(x, 0), (x, H)], fill=(40, 90, 160, 70))
     for y in range(0, H, 60):
-        d.line([(0, y), (W, y)], fill=(20, 48, 92))
+        d.line([(0, y), (W, y)], fill=(40, 90, 160, 70))
+    f = font(F_BODY, 24)
+    d.text((W - 50 - d.textlength(CREDIT, font=f), 230), CREDIT, font=f, fill=(200, 214, 230, 220))
     cx, cy = W - 330, H // 2
     for r in (120, 220, 320, 420):
         d.ellipse([cx - r, cy - r, cx + r, cy + r], outline=(0, 90, 190), width=2)
@@ -262,15 +282,46 @@ def png_stat(big: str, l1: str, l2: str, n: int, of: int, path: Path):
     im.save(path)
 
 
-def stats_clip(dur: float, path: Path, tmp: Path):
+def broll_clip(shots, dur: float, path: Path, tmp: Path, tag: str):
+    """Real footage for one stat: shots at natural speed (slight slow-mo if short), filling `dur`."""
+    total = sum(b - a for _, a, b in shots)
+    k = min(max(total / dur, 0.6), 1.0)
+    parts = []
+    for i, (src, a, b) in enumerate(shots):
+        p = tmp / f"{tag}_{i}.mp4"
+        run(["-ss", a, "-to", b, "-i", SOURCES[src], "-an", "-vf",
+             f"setpts=PTS/{k:.4f},scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
+             f"eq=saturation=0.75:contrast=1.05,fps={FPS},format=yuv420p,setsar=1",
+             "-c:v", "libx264", "-preset", "veryfast", "-crf", 18, p])
+        parts.append(p)
+    lst = tmp / f"{tag}.txt"
+    lst.write_text("".join(f"file '{p.as_posix()}'\n" for p in parts))
+    joined = tmp / f"{tag}_joined.mp4"
+    run(["-f", "concat", "-safe", 0, "-i", lst, "-c", "copy", joined])
+    run(["-i", joined, "-vf", f"tpad=stop_mode=clone:stop_duration=10,trim=duration={dur:.3f},setpts=PTS-STARTPTS",
+         "-c:v", "libx264", "-preset", "veryfast", "-crf", 18, path])
+
+
+def stats_clip(sec: dict, slots, dur: float, path: Path, tmp: Path):
     bg = tmp / "stats_bg.png"
     png_stats_bg(bg)
-    # slow push-in plus a sweeping scan line, so the background is alive
-    run(["-loop", 1, "-t", dur, "-i", bg, "-f", "lavfi", "-i", f"color=c=0x0074fe@0.5:s={W}x4:r={FPS}:d={dur:.3f}",
+    segs = []
+    for i, ((a, b), shots) in enumerate(zip(slots, sec["broll"])):
+        p = tmp / f"broll_{i}.mp4"
+        broll_clip(shots, b - a, p, tmp, f"b{i}")
+        segs.append(p)
+    lst = tmp / "broll.txt"
+    lst.write_text("".join(f"file '{p.as_posix()}'\n" for p in segs))
+    footage = tmp / "footage.mp4"
+    run(["-f", "concat", "-safe", 0, "-i", lst, "-c", "copy", footage])
+    # footage, slow push-in, navy ops layer and a sweeping scan line on top
+    run(["-i", footage, "-loop", 1, "-t", dur, "-i", bg,
+         "-f", "lavfi", "-i", f"color=c=0x0074fe@0.5:s={W}x4:r={FPS}:d={dur:.3f}",
          "-filter_complex",
          f"[0:v]scale={W}:{H},setsar=1,fps={FPS},"
-         f"zoompan=z='min(zoom+0.0005,1.08)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s={W}x{H}:fps={FPS}[bg];"
-         f"[1:v]format=rgba[ln];[bg][ln]overlay=0:'mod(t*240,{H})',format=yuv420p",
+         f"zoompan=z='min(zoom+0.0004,1.06)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s={W}x{H}:fps={FPS}[ft];"
+         f"[1:v]format=rgba,fps={FPS}[ov];[ft][ov]overlay=0:0[bg];"
+         f"[2:v]format=rgba[ln];[bg][ln]overlay=0:'mod(t*240,{H})',format=yuv420p",
          "-t", dur, "-c:v", "libx264", "-preset", "veryfast", "-crf", 18, path])
 
 
@@ -426,8 +477,9 @@ def section(idx: int, sec: dict) -> tuple[Path, Path, float]:
     else:
         overlays = []
         if "stats" in sec:
-            stats_clip(dur, base, tmp)
             ends = [c[0] for c in cues[1:]] + [dur]
+            starts = [0.0] + ends[:-1]
+            stats_clip(sec, list(zip(starts, ends)), dur, base, tmp)
             for i, ((big, l1, l2), (a, _, _, _)) in enumerate(zip(sec["stats"], cues)):
                 sp = tmp / f"stat_{i}.png"
                 png_stat(big, l1, l2, i + 1, len(sec["stats"]), sp)

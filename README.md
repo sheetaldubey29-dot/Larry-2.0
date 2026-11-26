@@ -14,7 +14,7 @@ watched from a browser control station.
 
 ## Demo videos
 
-**🎬 [Watch the narrated demo film](media/demo/larry-2.0-demo-film.mp4)** (2:28, voice-over, music,
+**🎬 [Watch the narrated demo film](media/demo/larry-2.0-demo-film.mp4)** (2:27, voice-over, music, real U.S. DoD EOD footage from DVIDS,
 Guardians Autonomous branding: why it matters → the problem → find → identify → human approval →
 teach and grip). Rebuild it with `python media/make_demo_film.py` (needs the source clips and the
 offline Piper voice; see the top of the script).

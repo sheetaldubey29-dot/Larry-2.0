@@ -88,6 +88,15 @@ def test_stalled_servo_detected(cfg, clock):
     assert mis.step_idx == 0       # never advanced past the stalled step
 
 
+def test_target_near_base_pulls_another_way(cfg, clock):
+    # regression: tab ~10 cm from the base; pulling toward the base is out of reach
+    _, sup, arm, mis = make(cfg, clock)
+    sup.heartbeat()
+    assert mis.select("tab_blue", (-0.7, 10.0), track_id=1), mis.last_reject
+    names = [s.name for s in mis.plan.steps]
+    assert any(n.startswith("pull wire (") and "toward base" not in n for n in names)
+
+
 def test_unreachable_target_rejected(cfg, clock):
     _, sup, arm, mis = make(cfg, clock)
     assert not mis.select("tab_red", (0.0, 55.0), track_id=1)

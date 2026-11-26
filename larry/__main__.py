@@ -51,7 +51,10 @@ def main() -> None:
     port = args.port or cfg["server"]["port"]
     print(f"\n  Larry 2.0 control station:  http://{cfg['server']['host']}:{port}\n")
     try:
-        uvicorn.run(app, host=cfg["server"]["host"], port=port, log_level="warning")
+        # the MJPEG stream never ends on its own, so don't let an open dashboard
+        # block shutdown (Stop/Rerun in PyCharm, Ctrl+C) for more than 2 s
+        uvicorn.run(app, host=cfg["server"]["host"], port=port, log_level="warning",
+                    timeout_graceful_shutdown=2)
     finally:
         rt.stop()
 

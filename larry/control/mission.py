@@ -80,13 +80,27 @@ class MissionController:
         s = plan.steps
         if cls.startswith("tab_"):
             r = math.hypot(x, y)
-            ux, uy = x / r, y / r                       # pull back toward the base
-            px, py = x - ux * (self.pull + 1.0), y - uy * (self.pull + 1.0)
+            ux, uy = x / r, y / r
+            d = self.pull + 1.0
+            # Pull toward the base by default; if that point is out of reach (target
+            # close to the base) try away from the base, then sideways.
+            pull_pose = lift_pose = None
+            for dx, dy, label in ((-ux, -uy, "toward base"), (ux, uy, "away from base"),
+                                  (-uy, ux, "sideways"), (uy, -ux, "sideways")):
+                px, py = x + dx * d, y + dy * d
+                try:
+                    pull_pose = self._pose(f"pull wire ({label})", px, py, 2.5, c, 1200)
+                    lift_pose = self._pose("lift", px, py, 8.0, c, 800)
+                    break
+                except PlanError:
+                    continue
+            if pull_pose is None:
+                raise PlanError(f"no reachable pull direction for target at ({x:.1f}, {y:.1f}) cm")
             s += [self._pose("approach above tab", x, y, self.approach_h, o, 1400, approach=True),
                   self._pose("descend to tab", x, y, 1.0, o, 900, approach=True),
                   self._pose("close gripper", x, y, 1.0, c, 600),
-                  self._pose("pull wire", px, py, 2.5, c, 1200),
-                  self._pose("lift", px, py, 8.0, c, 800),
+                  pull_pose,
+                  lift_pose,
                   self._pose("move to safe bin", self.bin_xy[0], self.bin_xy[1], 10.0, c, 1500),
                   self._pose("release in bin", self.bin_xy[0], self.bin_xy[1], 10.0, o, 600)]
         elif cls == "switch":

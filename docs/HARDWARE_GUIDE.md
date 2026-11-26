@@ -330,6 +330,26 @@ options, from easiest:
 
 ---
 
+## 6a. Presentation demo (Arduino-car prop)
+
+Before you start:
+- Charge the arm battery or use the adapter; plug the arm's USB **straight into the laptop**.
+- Close Labspace. In PyCharm run **3 Larry - REAL ARM + arm camera, rehearsal +8cm**
+  (or `start_larry_hardware.bat`), then open http://127.0.0.1:8765.
+- Check the badges: **xARM USB** and **WEBCAM · ARM-MOUNTED**, and that the video shows.
+- Put the car in front of the arm and don't move it once wires are taught.
+
+**Reliable version (taught grip):**
+1. Teach the trigger wire once (Teach & Repeat panel, see the README).
+2. **DEFUSE (TAUGHT)**, or press **GRIP <COLOUR> WIRE**.
+3. Larry states his decision → **APPROVE PLAN** → he lowers, grips the wire, holds, and
+   says it needs to be removed → releases and returns.
+
+**Autonomous version (experimental):**
+1. **FIND & TOUCH WIRE**: he looks around, finds the car, labels the trigger wire.
+2. **APPROVE PLAN** within 10 s, then **touch nothing else** while he reaches.
+3. If anything looks wrong: **Space (E-STOP)**, then **RESET LARRY**.
+
 ## 6. Run a real trial
 
 1. Double-click **`start_larry_hardware.bat`** (close Labspace first).

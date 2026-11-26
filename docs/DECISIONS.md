@@ -61,3 +61,24 @@ opened directly in GitHub Desktop.
 On this i7-1355U a 416 px epoch takes about 4 minutes, so 40 epochs would take
 ~2.5 h. 15 epochs fit the session. More epochs can be run later with
 `ml/train.py --epochs 40`.
+
+**D13. Taught poses before automatic aiming on the real arm.**
+On the first real-arm test the arm maths (unmeasured lengths, a wrist joint turning the
+opposite way, uncalibrated camera) flipped the hand the wrong way. Until those are
+measured, the real arm only moves to positions a person taught it.
+
+**D14. Camera-guided reaching that learns joint directions from the camera.**
+Instead of trusting the arm maths, FIND & TOUCH nudges each joint and watches how the
+wire moves in the picture, then steers by that (uncalibrated visual servoing).
+
+**D15. Lock onto one image patch, not "any wire of that colour".**
+The real prop has many look-alike red wires; following one patch keeps Larry on the
+wire he chose. Its growth in size tells him how close he is.
+
+**D16. Grip, never pull, for the demo.**
+The demo shows identification and contact: touch, grip, hold, release, and say the wire
+needs removing. Pulling is still available (`defuse.action: pull`) but off by default.
+
+**D17. One clear recovery button.**
+RESET LARRY stops any task, clears E-STOP / SAFE HOLD, and slowly returns to the watch
+pose, so an operator never has to work out which of several buttons to press.

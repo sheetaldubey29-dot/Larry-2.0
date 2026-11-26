@@ -79,3 +79,30 @@
 - Browser background-tab throttling can delay heartbeats; a hidden dashboard tab may
   trigger SAFE HOLD. That's the safe failure direction, but it can surprise you. Keep the station tab visible.
 - IntelliJ IDEA isn't installed, so there were no IntelliJ projects to inspect.
+
+## 2026-11-26 (afternoon) — demo on the Arduino-car prop
+- Prop: an inert Arduino robot car with a breadboard and many coloured jumper wires.
+- **First automatic-aiming run flipped the hand the wrong way** (untaught wire → IK with
+  wrong wrist direction and fake calibration). Fixed: automatic aiming off on the real arm,
+  wrist (S3) inverted, E-STOP cancels the task, no trial start mid-task, gripper stop not a
+  fault, gripper opens to 120 (real limit ≈ 84), slower 3 s big moves.
+- The arm dropped off USB / stopped answering several times. The camera stayed fine, so
+  the fault is on the arm side (power, battery around 7.8–8.0 V under load, or the
+  connector). Driver now auto-reconnects and SAFE HOLDs while lost.
+- **FIND & TOUCH WIRE** built: search, pick and label the trigger wire, ask approval,
+  camera-guided reach. On the real arm: search and decision work; the reach has not yet
+  completed a touch (the first try was interrupted by other button presses, which are now
+  blocked while it runs).
+- Tried a green-marker variant (needs tape on the wire); now off by default in favour of
+  patch locking.
+- Added Teach & Repeat **GRIP** action, the **RESET LARRY** button, the on-screen
+  **TRIGGER WIRE · REMOVE** label, and an auto-reconnecting video feed.
+- Simulator gained an arm-camera view so the behaviour can be tested without hardware.
+
+### Still open
+- Teach the trigger wire on the real prop and test GRIP end to end.
+- Tune and verify the FIND & TOUCH reach on the real arm (`autonomy.finger_px`,
+  `touch_scale` in config/larry.yaml).
+- Charge the battery or use the power adapter; check the arm's USB connector.
+- Measure link lengths and joint directions and calibrate the camera before re-enabling
+  automatic aiming.

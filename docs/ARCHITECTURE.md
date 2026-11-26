@@ -109,6 +109,36 @@ projection, side elevation), power and diagnostics, event log, trial results,
 and evaluation detail. Every simulated value carries a SIM tag, and a banner
 lists what is simulated.
 
+### FIND & TOUCH behaviour (`control/autonomy.py`)
+Runs in the control thread, using the camera on Larry's hand:
+
+| Phase | What happens |
+|---|---|
+| SEARCHING | Base sweeps ±150 units around the watch pose; each view is scored by how much of it is coloured wire; Larry turns to the best view |
+| LOOKING | Picks the trigger wire (training priority order red → yellow → blue → green) and **locks onto that exact image patch** (`vision/patch_tracker.py`), so look-alike wires on a busy board can't confuse it |
+| AWAITING_APPROVAL | Says the decision and draws **TRIGGER WIRE · REMOVE** on the camera view. Nothing moves until APPROVE (10 s expiry) |
+| PROBING | Nudges each joint a little and measures how the wire moves in the picture. That learns the joint directions from the camera itself, so no arm maths is needed |
+| SERVOING | Repeats: centre the wire on the fingertip point, then step closer. Closeness = how much bigger the locked patch looks. Reverses if a step makes the wire shrink |
+| TOUCHED → RETREATING → DONE | Holds, announces the wire needs removing, backs off, returns to the watch pose |
+
+Any safety event, E-STOP, lost wire or travel limit stops it in a hold.
+**Status: the reach has not yet completed a touch on the real arm** (see WORKLOG).
+
+### Teach & Repeat (`control/taught.py`)
+Operator-taught servo poses per wire (`above_<colour>`, `grasp_<colour>`, `grip_closed`,
+optional `bin`) are stored in `config/taught_poses.json`. The taught plan action is set by
+`defuse.action`: **grip** (touch, close, hold, release, never pull), **touch**, or **pull**.
+This is the reliable path for the real arm today.
+
+### Real-arm safeguards added on 2026-11-26
+- Automatic aiming (camera → IK) is disabled on hardware until `arm.ik_verified` is true
+  and the camera calibration is measured.
+- E-STOP cancels the task; resetting it never resumes the old plan.
+- The driver starts from the measured servo positions (no jump on the first jog) and
+  auto-reconnects if the controller stops answering (SAFE HOLD meanwhile).
+- The gripper stopping on a wire is not treated as a stall.
+- RESET LARRY: one button to stop, clear and return to the watch pose.
+
 ## 4. Feasibility on the current hardware
 
 | Capability | Achievable now? | Notes |

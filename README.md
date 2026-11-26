@@ -19,17 +19,21 @@ the target and **approves every motion plan** before Larry moves.
 
 ![architecture](docs/architecture.svg)
 
-## What's real and what's simulated (on this PC, today)
+## Status (2026-11-26)
 
 | Component | Status |
 |---|---|
-| Control software, safety supervisor, mission state machine, IK | **Working**, 21 automated tests |
-| Monitoring dashboard | **Working**, live data from the runtime |
-| xArm driver (`xarm` USB) | **Written, not yet run on hardware**: the arm was not plugged in. Runtime falls back to the simulated arm and labels it SIM |
-| Camera | Laptop webcam detected. Default feed is a **synthetic render** of the mock device (labelled SIM) |
-| Object detector (YOLO11n) | Trained on **synthetic images only**. Metrics are synthetic; **not validated on real photos** |
-| Battery and temperature | Battery: measured on hardware, **synthetic model in sim**. Temperature: **sim only**, because the xArm library doesn't report it |
-| Wheels, ultrasonic sensor, Jetson Nano deployment | **Not built.** No hardware was detected on this PC. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#roadmap) |
+| Control software, safety supervisor, mission state machine | **Working**, 45 automated tests |
+| Monitoring dashboard | **Working** with live data, on the real arm and in the simulator |
+| xArm driver (`xarm` USB) | **Working on the real arm**: positions and battery read back; auto-reconnects if the controller stops answering |
+| Arm-mounted camera (USB, camera 1) | **Working**, live in the dashboard |
+| FIND & TOUCH: search → pick trigger wire → label → approve | **Working on the real arm** |
+| FIND & TOUCH: camera-guided reach to touch the wire | **Experimental.** Built and runs, but has **not yet completed a touch on the real arm**; in simulation it only sometimes finishes. Always ends in a safe hold if it loses the wire |
+| Teach & Repeat with GRIP (touch, grip, hold, release; never pulls) | **Working** (tested in simulation). Needs a wire taught on the real prop |
+| Automatic aiming (camera → arm maths) | **Off on the real arm** until link lengths, joint directions and camera calibration are measured |
+| Object detectors | YOLO11n trained on **synthetic images only** (not validated on real photos). Real prop uses the classical "wire ends" detector, which is noisy on a busy board |
+| Battery and temperature | Battery measured on hardware. Temperature **sim only**, because the xArm library doesn't report it |
+| Wheels, ultrasonic sensor, Jetson Nano deployment | **Not built** (Larry is a fixed arm) |
 
 ## Quick start (Windows PowerShell)
 
@@ -61,16 +65,38 @@ py -3.13 -m venv .venv
 
 ## Using the control station
 
-1. **ASSISTED** mode: click a *confirmed* (solid) box in the camera view, then check
-   the plan in the Supervision panel and press **APPROVE PLAN** within 10 s.
-   The clue card's colour shows as a *suggestion* only.
-2. **MANUAL** mode: jog each joint with ± and use TOGGLE GRIP / HOME. This is the
-   comparison baseline, and every press counts as an operator input.
-3. **START TRIAL** records time, operator inputs and outcome to
-   `data/trials/trials.csv`. Do about 20 trials per mode, as the research plan says.
-4. **E-STOP** (button or Space) latches until **RESET E-STOP**.
-   **SAFE HOLD** (link lost, target lost, servo stall, low battery) freezes the
-   arm and keeps the grip until you press RESUME or ABORT · RETREAT.
+**Buttons that matter most**
+
+| Button | What it does |
+|---|---|
+| **FIND & TOUCH WIRE** | Larry sweeps his head to find the device, picks the trigger wire, labels it **TRIGGER WIRE · REMOVE**, says why, and asks for approval. After **APPROVE** he reaches for it, guided by the camera (experimental) |
+| **DEFUSE (TAUGHT)** | Larry reads a coloured clue card in the **CLUE CARD ZONE**, applies the rule in `config/larry.yaml`, and **grips the wire at the position you taught** (needs teaching first) |
+| **GRIP <COLOUR> WIRE** | Runs the taught grip for that wire (after approval) |
+| **APPROVE PLAN / DENY** | Nothing moves toward a wire without approval; it expires after 10 s |
+| **E-STOP** (or Space) | Freezes the arm and **cancels** the task. Resetting it never resumes the old task |
+| **RESET LARRY** | Stops everything, clears E-STOP / SAFE HOLD, slowly returns to the watch pose |
+
+While FIND & TOUCH is running, every other button is ignored except APPROVE, DENY,
+ABORT, E-STOP and RESET LARRY.
+
+**Teaching a wire (Teach & Repeat panel, MANUAL mode)**
+1. Choose the wire colour.
+2. Jog the open pincers 3–5 cm above the wire, then **1 · SAVE ABOVE**.
+3. Lower until the fingers are around the wire, then **2 · SAVE TOUCH POINT**.
+4. Close S1 until it just holds the wire, then **3 · SAVE GRIP CLOSED**.
+
+Keep the prop in exactly the same place afterwards: taught poses are fixed positions.
+
+**Other modes**
+- **ASSISTED**: click a confirmed box in the camera view. On the real arm this only
+  works for wires you have taught.
+- **MANUAL**: jog each joint (step size 10/25/50/100), toggle grip, home.
+- **START TRIAL** records time, operator inputs and outcome to `data/trials/trials.csv`.
+- **SAFE HOLD** (link lost, target lost, servo stall, low battery, arm not answering)
+  freezes the arm and keeps the grip until RESUME, ABORT or RESET LARRY.
+
+**PyCharm run options** (top-right run menu): 1 simulator · 2 arm check (read-only) ·
+3 real arm + arm camera, rehearsal · 4 real arm + arm camera · 5 tests.
 
 ## Hardware bring-up (when the arm is connected)
 

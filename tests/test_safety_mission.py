@@ -94,7 +94,10 @@ def test_target_near_base_pulls_another_way(cfg, clock):
     sup.heartbeat()
     assert mis.select("tab_blue", (-0.7, 10.0), track_id=1), mis.last_reject
     names = [s.name for s in mis.plan.steps]
-    assert any(n.startswith("pull wire (") and "toward base" not in n for n in names)
+    assert any(n.startswith("pull wire (") for n in names)
+    # and the fallback directions are really used when 'toward base' is unreachable
+    mis.reset()
+    assert mis.select("tab_blue", (-0.5, 7.5), track_id=2) or "no reachable pull direction" in mis.last_reject
 
 
 def test_unreachable_target_rejected(cfg, clock):

@@ -56,6 +56,12 @@ class LarryRuntime:
         self.defuse_cfg = cfg.get("defuse", {"clue_zone": [0.02, 0.02, 0.26, 0.30], "min_card_fraction": 0.18,
                                              "rules": {}, "settle_s": 0.8})
         self.decision: dict = {"stage": "idle"}
+        # On the real arm, automatic aiming needs verified kinematics AND a measured camera
+        # calibration; otherwise only taught poses are used (see config arm.ik_verified).
+        self.ik_allowed = bool(cfg["arm"].get("ik_verified", False)) and self.calib.source == "measured"
+        self.big_ms = int(cfg["arm"].get("big_move_ms", 1800)) if self.platform == "hardware" else 1500
+        if self.platform == "hardware" and not self.ik_allowed:
+            self.events.add("warn", "ARM", "real arm: automatic aiming OFF (not calibrated) - only TAUGHT poses will be used")
         self._decide_after: float | None = None
         self.last_frame = None
         self.mode = "assisted"
@@ -247,7 +253,7 @@ class LarryRuntime:
         if self.mount == "arm" and not self.at_scan_pose():
             pose = dict(self.scan_pose)
             pose.pop(1, None)
-            self.arm.move(pose, 1500)
+            self.arm.move(pose, self.big_ms)
             self._say("Moving to look at the device.")
         else:
             self._say("Looking at the device.")
@@ -259,7 +265,7 @@ class LarryRuntime:
         if d.get("stage") == "looking":
             ready = (self.mount != "arm" or self.at_scan_pose()) and not st.moving
             if not ready:
-                if time.time() - d["started"] > 8:
+                if time.time() - d["started"] > self.big_ms / 1000 + 6:
                     d["stage"] = "failed"
                     self._say("I could not reach my viewing position.", "warn")
                 return
@@ -350,6 +356,11 @@ class LarryRuntime:
             if cmd == "estop":
                 self.sup.estop(msg.get("reason", "operator E-STOP"))
                 self.arm.hold()
+                # an E-STOP ends the task for good: resetting it must never resume the old plan
+                self.mission.cancel("E-STOP")
+                if self.decision.get("stage") in ("looking", "awaiting_approval", "executing"):
+                    self.decision["stage"] = "aborted"
+                    self._say("Emergency stop. Task cancelled.", "alert")
                 return {"ok": True}
             if cmd == "reset_estop":
                 return {"ok": self.sup.reset_estop()}
@@ -385,6 +396,11 @@ class LarryRuntime:
                     # taught poses exist for this wire: replay them (no camera->table maths)
                     self.trials.count_input()
                     return {"ok": self.mission.select_taught(colour, self.taught, tr.track_id)}
+                if self.platform == "hardware" and not self.ik_allowed:
+                    msg_txt = (f"Larry has not been taught where the {colour or tr.cls} is. Teach it first "
+                               f"(automatic aiming is off on the real arm until it is calibrated).")
+                    self.events.add("warn", "MISSION", msg_txt)
+                    return {"ok": False, "error": msg_txt}
                 if self.mount == "arm" and not self.at_scan_pose():
                     return {"ok": False, "error": "arm camera: move to SCAN POSE first"}
                 self.trials.count_input()
@@ -427,7 +443,7 @@ class LarryRuntime:
                 if self.mode != "manual" or not self.sup.motion_allowed or self.mission.phase in (EXECUTING, PAUSED):
                     return {"ok": False, "error": "go-to-pose needs MANUAL mode and NOMINAL"}
                 self.trials.count_input()
-                self.arm.move(pose, 1800)
+                self.arm.move(pose, self.big_ms)
                 self.events.add("info", "OPERATOR", f"moving to taught pose '{msg.get('name')}'")
                 return {"ok": True}
             if cmd == "run_taught":
@@ -442,7 +458,7 @@ class LarryRuntime:
                 self.trials.count_input()
                 pose = dict(self.scan_pose)
                 pose.pop(1, None)            # keep whatever the gripper is holding
-                self.arm.move(pose, 1500)
+                self.arm.move(pose, self.big_ms)
                 self.events.add("info", "OPERATOR", "moving to scan pose")
                 return {"ok": True}
             if cmd == "new_scene":
@@ -456,12 +472,14 @@ class LarryRuntime:
             if cmd == "start_trial":
                 if self.trials.current:
                     return {"ok": False, "error": "trial already running"}
+                if self.mission.phase in (EXECUTING, PAUSED, AWAITING_APPROVAL) or not self.sup.motion_allowed:
+                    return {"ok": False, "error": "finish or abort the current task first"}
                 if self.world is not None:
                     # optional fixed seed makes a trial scene reproducible
                     self.world.new_scene(int(msg.get("seed", int(time.time() * 1000) % 1_000_000)))
                     self.tracker.reset()
                     self.mission.reset()
-                self.arm.move(dict(self.scan_pose if self.mount == "arm" else self.cfg["arm"]["home"]), 1200)
+                self.arm.move(dict(self.scan_pose if self.mount == "arm" else self.cfg["arm"]["home"]), self.big_ms)
                 t = self.trials.start(self.mode, self.platform, self.world.seed if self.world else None)
                 self.events.add("info", "TRIAL", f"trial {t.trial_id} started ({self.mode}, {self.platform})")
                 return {"ok": True}
@@ -484,7 +502,7 @@ class LarryRuntime:
             return {"ok": False, "error": "motion not allowed"}
         self.trials.count_input()
         if cmd == "home":
-            self.arm.move(dict(self.cfg["arm"]["home"]), 1500)
+            self.arm.move(dict(self.cfg["arm"]["home"]), self.big_ms)
         elif cmd == "grip":
             g = self.cfg["arm"]["gripper_open"] if self.gripper_closed else self.cfg["arm"]["gripper_closed"]
             self.arm.move({1: g}, 500)

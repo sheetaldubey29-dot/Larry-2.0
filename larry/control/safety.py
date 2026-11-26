@@ -134,7 +134,9 @@ class Supervisor:
                     self.events.add("warn", "SAFETY", f"battery low {p.voltage:.2f} V")
             if executing and settled_expected:
                 for s in arm_status.servos:
-                    if s.position is None:
+                    # the gripper (S1) is EXPECTED to stop short when it closes on a wire
+                    # or hits its mechanical limit - that is not a fault
+                    if s.position is None or s.servo_id == 1:
                         continue
                     if abs(s.position - s.target) > self.pos_err_units:
                         t0 = self._pos_err_since.setdefault(s.servo_id, now)

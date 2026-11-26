@@ -54,6 +54,7 @@ class MissionController:
         self.g_closed = int(cfg["arm"]["gripper_closed"])
         self.home = dict(cfg["arm"]["home"])
         self.lost_limit = int(cfg["safety"]["target_lost_frames"])
+        self.big_ms = int(cfg["arm"].get("big_move_ms", 1800))
         self.phase = IDLE
         self.plan: Plan | None = None
         self.step_idx = 0
@@ -133,7 +134,7 @@ class MissionController:
         above_closed[1] = closed
         plan = Plan(f"tab_{colour}", track_id, (0.0, 0.0))
         s = plan.steps
-        s += [Step("open gripper above wire (taught)", opened, 1800),
+        s += [Step("open gripper above wire (taught)", opened, max(1800, self.big_ms)),
               Step("lower to wire (taught)", grasp_open, 1500),
               Step("close gripper", grasp_closed, 900),
               Step("pull wire up (taught)", above_closed, 1500)]
@@ -149,7 +150,7 @@ class MissionController:
             o = dict(above)
             o[1] = self.g_open
             s.append(Step("release wire", o, 800))
-        s.append(Step("return to start", dict(self.home), 1800))
+        s.append(Step("return to start", dict(self.home), max(1800, self.big_ms)))
         return plan
 
     def select_taught(self, colour: str, taught, track_id: int | None) -> bool:
@@ -210,8 +211,15 @@ class MissionController:
             if self.sup.state != "ESTOP":
                 home = dict(self.home)
                 home.pop(1, None)
-                arm.move(home, 2500)
+                arm.move(home, max(2500, self.big_ms))
             self.plan = None
+
+    def cancel(self, reason: str) -> None:
+        """Drop the current plan WITHOUT moving (used by E-STOP). A reset E-STOP
+        must never resume an old task."""
+        if self.phase in (EXECUTING, PAUSED, AWAITING_APPROVAL):
+            self.events.add("warn", "MISSION", f"task cancelled: {reason}")
+            self.phase, self.plan = ABORTED, None
 
     def reset(self) -> None:
         if self.phase in (COMPLETE, ABORTED, REJECTED, IDLE):

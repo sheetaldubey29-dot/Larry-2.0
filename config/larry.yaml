@@ -20,12 +20,19 @@ arm:
     4: {name: elbow,       min: 0,   max: 1000}
     5: {name: shoulder,    min: 125, max: 875}    # +-90 deg around 500
     6: {name: base,        min: 0,   max: 1000}
-  gripper_open: 0
-  gripper_closed: 750    # MEASURE: legacy code uses 700-900
+  gripper_open: 120      # measured 2026-11-26: Larry's gripper physically stops at ~84 when opening
+  gripper_closed: 750    # MEASURE: legacy code uses 700-900 (use SAVE GRIP CLOSED to set per wire)
+  # Automatic aiming (camera pixel -> table -> inverse kinematics) is only allowed
+  # on the REAL arm once link lengths, joint directions AND camera calibration are
+  # verified. Until then only taught poses are used on hardware.
+  ik_verified: false
+  big_move_ms: 3000      # duration for large moves on hardware (home, scan pose, taught approach)
   max_units_per_s: 900   # sim servo slew rate
   # Link lengths in cm. Defaults are Hiwonder ArmIK values for this arm family. MEASURE on Larry.
   links_cm: {base: 6.10, upper: 10.16, fore: 9.64, tool: 16.65}
-  joint_invert: {3: false, 4: false, 5: false, 6: false}  # flip if a joint moves the wrong way
+  # Flip if a joint moves the wrong way. S3 measured 2026-11-26: "+" tilts the camera
+  # DOWN, the maths assumed up -> inverted. S4/S5/S6 not yet verified.
+  joint_invert: {3: true, 4: false, 5: false, 6: false}
   base_servo_kgcm: 25.0          # from the Larry 2.0 doc
   arm_self_moment_kgcm: 4.0      # MEASURE: arm's own weight x lever arm at full reach
 

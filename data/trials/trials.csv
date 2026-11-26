@@ -1,3 +1,5 @@
 trial_id,mode,platform,started,ended,duration_s,operator_inputs,target,outcome,scene_seed,notes
 1,assisted,sim,1795641669.7255418,1795641709.3296902,39.6,0,,aborted,669722,
 2,assisted,sim,1795707752.7147129,1795707762.166927,9.45,2,red,made_safe,639386,
+3,assisted,hardware,1795710267.6410534,1795710305.4611695,37.82,1,,aborted,,
+4,assisted,hardware,1795710341.2404573,1795710365.512612,24.27,0,,estop,,

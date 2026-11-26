@@ -17,7 +17,11 @@ const events = [];
 // ------------------------------------------------------------------ websocket
 function connect() {
   ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
-  ws.onopen = () => localEvent("info", "LINK", "connected to control station");
+  ws.onopen = () => {
+    localEvent("info", "LINK", "connected to control station");
+    // the MJPEG stream dies silently when Larry restarts: reopen it on every (re)connect
+    $("cam-img").src = "/video.mjpg?" + Date.now();
+  };
   ws.onclose = () => { ws = null; setLink(false); setTimeout(connect, 1000); };
   ws.onmessage = (m) => {
     const msg = JSON.parse(m.data);
@@ -255,7 +259,33 @@ function renderCamera(v, m, s) {
   const selId = m.target ? m.target.track : null;
   const sugId = v.suggestion ? v.suggestion.track_id : null;
   ctx.font = "600 10.5px Bahnschrift, Segoe UI, sans-serif";
-  for (const t of v.tracks) {
+  // While Larry is working on his own, show ONLY the wire he chose
+  const auto = tel.auto || { phase: "IDLE" };
+  const autoOn = auto.target && !["IDLE", "SEARCHING"].includes(auto.phase);
+  if (autoOn) {
+    const [px, py] = auto.target.px;
+    const X = px * sx, Y = py * sy, r = Math.max(26, (auto.target.size || 40) * sx * 0.7);
+    const col = WIRE_CSS[auto.target.colour] || C.amber;
+    ctx.strokeStyle = C.red; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(X, Y, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(X - r - 14, Y); ctx.lineTo(X - r + 8, Y); ctx.moveTo(X + r - 8, Y); ctx.lineTo(X + r + 14, Y);
+    ctx.moveTo(X, Y - r - 14); ctx.lineTo(X, Y - r + 8); ctx.moveTo(X, Y + r - 8); ctx.lineTo(X, Y + r + 14); ctx.stroke();
+    const label = `TRIGGER WIRE (${auto.target.colour.toUpperCase()}) · REMOVE`;
+    ctx.font = "800 13px Bahnschrift, Segoe UI, sans-serif";
+    const tw = ctx.measureText(label).width + 14;
+    const LX = Math.min(Math.max(4, X - tw / 2), cw - tw - 4), LY = Math.max(22, Y - r - 18);
+    ctx.fillStyle = "rgba(120,20,10,.88)"; ctx.fillRect(LX, LY - 16, tw, 22);
+    ctx.fillStyle = "#fff"; ctx.fillText(label, LX + 7, LY);
+    ctx.fillStyle = col; ctx.fillRect(LX, LY + 6, tw, 3);
+    if (auto.finger_px) {           // where the fingertips are: the aim point
+      const [fx, fy] = auto.finger_px;
+      ctx.strokeStyle = C.cyan; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.arc(fx * sx, fy * sy, 10, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = C.cyan; ctx.font = "10px Cascadia Mono, Consolas, monospace"; ctx.fillText("FINGERTIPS", fx * sx + 13, fy * sy + 4);
+    }
+  }
+  for (const t of (autoOn ? [] : v.tracks)) {
     const [x1, y1, x2, y2] = t.box;
     const X = x1 * sx, Y = y1 * sy, W = (x2 - x1) * sx, H = (y2 - y1) * sy;
     let col = t.confirmed ? C.oliveHi : C.faint, lw = 1.5;

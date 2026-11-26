@@ -89,7 +89,10 @@ autonomy:
   wire_priority: [red, yellow, blue, green]   # suspect wire when no clue card is visible
   # REAL camera: track a unique marker on the trigger wire (wrap a small flag of bright
   # green tape round it). Set to null to fall back to the wire detector.
-  marker_colour: green
+  marker_colour: null
+  # Without a marker the real camera locks onto the chosen wire's image patch; it counts
+  # as touching once that patch looks this many times bigger than when it was chosen.
+  touch_scale: 2.4
   probe_units: 20                 # size of the 'which way does this joint move the view' nudge
   max_step_units: 30              # largest single correction step
   approach_step_units: 15         # each 'move closer' step

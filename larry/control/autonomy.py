@@ -26,6 +26,7 @@ import cv2
 import numpy as np
 
 from ..vision.detection import WIRE_HSV, find_marker, read_card_colour
+from ..vision.patch_tracker import PatchTracker
 
 IDLE, SEARCHING, LOOKING, AWAITING, PROBING, SERVOING, TOUCHED, RETREATING, DONE, FAILED, ABORTED = (
     "IDLE", "SEARCHING", "LOOKING", "AWAITING_APPROVAL", "PROBING", "SERVOING", "TOUCHED", "RETREATING",
@@ -66,6 +67,8 @@ class FindAndTouch:
         # jumps between look-alike wires; a unique marker gives a steady target to home in on.
         self.marker = a.get("marker_colour", {}).get("webcam") if isinstance(a.get("marker_colour"), dict) \
             else a.get("marker_colour")
+        self.touch_scale = float(a.get("touch_scale", 2.4))
+        self.patch = PatchTracker()
         self.centre_joints = (6, 3)        # base swings view sideways, wrist tilts it up/down
         self.approach_joints = (4, 5)      # elbow / shoulder: candidates for "move closer"
         self.reset()
@@ -196,6 +199,12 @@ class FindAndTouch:
         if self.target.get("marker") and self._use_marker():
             mk = find_marker(self.rt.last_frame, self.marker)
             return None if mk is None else (np.array(mk[0], float), mk[1])
+        if self.target.get("patch"):
+            r = self.patch.update(self.rt.last_frame)
+            if r is None:
+                return None
+            self.target["scale"] = round(r[1], 2)
+            return np.array(r[0], float), self.target["base_size"] * r[1]
         lx, ly = self.target["px"]
 
         def raw(t):
@@ -254,7 +263,10 @@ class FindAndTouch:
 
     def _on_searching(self) -> None:
         base = self.rt.arm.targets[6]
-        self.scores.append((base, device_score(self.rt.last_frame)))
+        score = device_score(self.rt.last_frame)
+        if self._use_marker() and find_marker(self.rt.last_frame, self.marker) is not None:
+            score += 1.0                              # the tagged wire is in view: strongly prefer this angle
+        self.scores.append((base, score))
         if len(self.scores) < len(self._search_bases):
             self._move({6: self._search_bases[len(self.scores)] - base})
             return
@@ -282,11 +294,15 @@ class FindAndTouch:
             return
         colour = tr.cls[4:]
         self.target = {"cls": tr.cls, "colour": colour, "px": [float(v) for v in tr.centre], "reason": reason,
-                       "marker": self._use_marker()}
+                       "marker": self._use_marker(),
+                       "base_size": float(max(tr.box[2] - tr.box[0], tr.box[3] - tr.box[1]))}
+        # Real camera, no marker: lock onto THIS spot of the picture (busy prop = many look-alike wires)
+        if self.rt.source != "sim" and not self._use_marker() and self.patch.lock(self.rt.last_frame, tr.centre):
+            self.target["patch"] = True
         self._token = self.rt.sup.issue_approval_request()
         self.phase = AWAITING
-        self._say(f"I found the device. The suspect wire is the {colour} wire, because {reason}. "
-                  f"Approve to let me touch it.", "ok")
+        self._say(f"I found the device. I have marked the {colour} wire as the trigger wire, because {reason}. "
+                  f"It needs to be removed. Approve to let me touch it.", "ok")
 
     def _patient(self, seen) -> bool:
         """True = not seen yet but keep waiting (detector flicker): up to ~12 fresh frames."""
@@ -384,13 +400,15 @@ class FindAndTouch:
         if seen is None:
             was_approach = bool(self._last_move and self.approach and self.approach[0] in self._last_move)
             touch = float(self.touch_size.get(self._src(), 100))
-            if (was_approach and self.target.get("size", 0) >= 0.7 * touch
+            close = (self.patch.scale >= 0.75 * self.touch_scale) if self.target.get("patch") \
+                else self.target.get("size", 0) >= 0.7 * touch
+            if (was_approach and close
                     and self.target.get("err_px", 1e9) <= 2 * self.centre_tol):
                 # In the last centimetre the fingers hide the wire: it was big and
                 # centred at the fingertips one step ago, so this is contact.
                 self.phase = TOUCHED
-                self._hold_until = time.time() + 2.0
-                self._say(f"Touching the {self.target['colour']} wire.", "ok")
+                self._hold_until = time.time() + 2.5
+                self._say(f"Touching the {self.target['colour']} wire. This is the trigger wire. It needs to be removed.", "ok")
                 return
             if was_approach:
                 self._approach_losses = getattr(self, "_approach_losses", 0) + 1
@@ -438,10 +456,12 @@ class FindAndTouch:
             elif size > self._prev_size + 1.0:
                 self._sign_unsure = False
         self._prev_size = size
-        if size >= float(self.touch_size.get(self._src(), 100)):
+        touched = (self.patch.scale >= self.touch_scale) if self.target.get("patch") \
+            else size >= float(self.touch_size.get(self._src(), 100))
+        if touched:
             self.phase = TOUCHED
-            self._hold_until = time.time() + 2.0
-            self._say(f"Touching the {self.target['colour']} wire.", "ok")
+            self._hold_until = time.time() + 2.5
+            self._say(f"Touching the {self.target['colour']} wire. This is the trigger wire. It needs to be removed.", "ok")
             return
         j, sgn = self.approach
         if abs(self.travel[j]) >= self.max_travel:

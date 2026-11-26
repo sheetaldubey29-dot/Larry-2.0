@@ -173,6 +173,16 @@ class LarryRuntime:
             self.arm.step(dt)
             st = self.arm.status()
             self._status = st
+            # tell the operator (once) when the real arm stops answering / comes back
+            lost = self.platform == "hardware" and not st.connected
+            if lost != getattr(self, "_arm_lost", False):
+                self._arm_lost = lost
+                if lost:
+                    self.sup.safe_hold("arm controller not answering")
+                    self.events.add("alert", "ARM", "arm controller stopped answering - reconnecting. "
+                                                    "Check the battery / power if this repeats.")
+                else:
+                    self.events.add("ok", "ARM", "arm controller reconnected")
             pos = {s.servo_id: s.position for s in st.servos}
             ja = self.kin.from_servos(pos)
             self.joint_angles = ja

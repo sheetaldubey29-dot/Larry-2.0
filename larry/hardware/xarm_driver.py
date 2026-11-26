@@ -55,6 +55,7 @@ class XArmDriver(ArmBackend):
 
     def move(self, targets: dict[int, int], duration_ms: int) -> None:
         if not self._arm:
+            self._error = "move ignored: arm not answering (reconnecting)"
             return
         cmd = []
         for sid, val in targets.items():
@@ -77,16 +78,48 @@ class XArmDriver(ArmBackend):
             self.move(hold, 100)
 
     def _read(self, force: bool = False) -> None:
-        if not self._arm or (not force and time.monotonic() - self._last_read < 0.2):
+        now = time.monotonic()
+        if self._arm is None:
+            # lost the controller: try to reopen it every 2 s
+            if now - self._last_read > 2.0:
+                self._last_read = now
+                self._reopen()
             return
-        self._last_read = time.monotonic()
+        if not force and now - self._last_read < 0.2:
+            return
+        self._last_read = now
         try:
             with self._lock:
                 for sid in self._last_positions:
                     self._last_positions[sid] = int(self._arm.getPosition(sid))
                 self._last_voltage = float(self._arm.getBatteryVoltage())
+            if self._error and self._error.startswith("read failed"):
+                self._error = None
+            self._fails = 0
         except Exception as exc:
+            self._fails = getattr(self, "_fails", 0) + 1
             self._error = f"read failed: {exc}"
+            if self._fails >= 3:                   # controller stopped answering: drop the handle
+                log.warning("xArm not answering - will reconnect")
+                self._arm = None
+
+    def _reopen(self) -> None:
+        try:
+            import xarm  # type: ignore
+
+            self._arm = xarm.Controller("USB")
+            self._fails = 0
+            with self._lock:
+                for sid in self._last_positions:
+                    self._last_positions[sid] = int(self._arm.getPosition(sid))
+            for sid, p in self._last_positions.items():
+                if p is not None:
+                    self.targets[sid] = int(p)       # resume from where the arm really is
+            self._error = None
+            log.info("xArm reconnected")
+        except Exception as exc:
+            self._arm = None
+            self._error = f"arm not answering - reconnecting ({exc})"
 
     def status(self) -> ArmStatus:
         self._read()

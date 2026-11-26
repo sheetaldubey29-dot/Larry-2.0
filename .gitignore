@@ -9,3 +9,6 @@ data/synthetic/
 runs/
 yolo11n.pt
 *.cache
+
+# demo-film intermediate files
+media/build/

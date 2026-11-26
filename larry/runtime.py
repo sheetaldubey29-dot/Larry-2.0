@@ -245,6 +245,12 @@ class LarryRuntime:
             self.events.add(lvl, "TRIAL", f"trial {t.trial_id} ({t.mode}, {t.platform}) ended: {outcome} "
                                           f"in {t.duration_s:.1f}s with {t.operator_inputs} operator inputs")
 
+    def _action(self) -> str:
+        return str(self.defuse_cfg.get("action", "pull"))
+
+    def _verb_ing(self) -> str:
+        return {"grip": "gripping", "touch": "touching"}.get(self._action(), "pulling")
+
     # ------------------------------------------------------------ reset
     def reset_larry(self) -> dict:
         """Stop everything, clear E-STOP / SAFE HOLD and all task state, then slowly
@@ -311,7 +317,7 @@ class LarryRuntime:
             ph = self.mission.phase
             if ph == EXECUTING:
                 d["stage"] = "executing"
-                self._say(f"Pulling the {d['wire']} wire now.")
+                self._say(f"{self._verb_ing().capitalize()} the {d['wire']} wire now.")
             elif ph in (IDLE, ABORTED) or (ph == "REJECTED"):
                 d["stage"] = "cancelled"
                 self._say("Defusal cancelled.", "warn")
@@ -319,7 +325,11 @@ class LarryRuntime:
             ph = self.mission.phase
             if ph == COMPLETE:
                 d["stage"] = "done"
-                self._say(f"The {d['wire']} wire has been pulled. Training device made safe.", "ok")
+                if self._action() == "pull":
+                    self._say(f"The {d['wire']} wire has been pulled. Training device made safe.", "ok")
+                else:
+                    self._say(f"I have located and {'gripped' if self._action() == 'grip' else 'touched'} the "
+                              f"{d['wire']} wire. This is the trigger wire. It needs to be removed.", "ok")
             elif ph == ABORTED or self.sup.state == ESTOP:
                 d["stage"] = "aborted"
                 self._say("Defusal aborted. Arm stopped.", "alert")
@@ -350,9 +360,9 @@ class LarryRuntime:
         seen = any(t.cls == f"tab_{wire}" and t.confirmed for t in self.tracks)
         d["camera_sees_wire"] = seen
         track = next((t.track_id for t in self.tracks if t.cls == f"tab_{wire}" and t.confirmed), None)
-        if not self.mission.select_taught(wire, self.taught, track):
+        if not self.mission.select_taught(wire, self.taught, track, self._action()):
             d["stage"] = "failed"
-            self._say("I could not plan the pull.", "warn")
+            self._say("I could not plan the move.", "warn")
             return
         d["stage"] = "awaiting_approval"
         self._say(f"Decision: {rule}. "
@@ -436,7 +446,7 @@ class LarryRuntime:
                 if colour and colour in self.taught.ready_colours():
                     # taught poses exist for this wire: replay them (no camera->table maths)
                     self.trials.count_input()
-                    return {"ok": self.mission.select_taught(colour, self.taught, tr.track_id)}
+                    return {"ok": self.mission.select_taught(colour, self.taught, tr.track_id, self._action())}
                 if self.platform == "hardware" and not self.ik_allowed:
                     msg_txt = (f"Larry has not been taught where the {colour or tr.cls} is. Teach it first "
                                f"(automatic aiming is off on the real arm until it is calibrated).")
@@ -502,7 +512,7 @@ class LarryRuntime:
                 if self.mode != "assisted":
                     return {"ok": False, "error": "switch to ASSISTED mode to run a taught pull"}
                 self.trials.count_input()
-                return {"ok": self.mission.select_taught(colour, self.taught, msg.get("track_id"))}
+                return {"ok": self.mission.select_taught(colour, self.taught, msg.get("track_id"), self._action())}
             if cmd == "scan_pose":
                 if not self.sup.motion_allowed or self.mission.phase in (EXECUTING, PAUSED):
                     return {"ok": False, "error": "motion not allowed"}
@@ -600,7 +610,8 @@ class LarryRuntime:
                 "taught": self.taught.snapshot(),
                 "decision": dict(self.decision),
                 "auto": self.auto.snapshot(),
-                "defuse": {"clue_zone": self.defuse_cfg["clue_zone"], "rules": self.defuse_cfg.get("rules", {})},
+                "defuse": {"clue_zone": self.defuse_cfg["clue_zone"], "rules": self.defuse_cfg.get("rules", {}),
+                           "action": self._action()},
                 "vision": {
                     "source": self.source, "detector": self.detector_name,
                     "mount": self.mount, "at_scan_pose": self.at_scan_pose(),

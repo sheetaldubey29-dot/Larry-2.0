@@ -14,6 +14,7 @@ def _wait(pred, timeout=10.0):
 
 
 def test_taught_pull_replays_exact_poses(cfg, tmp_path):
+    cfg["defuse"]["action"] = "pull"
     rt = LarryRuntime(cfg, trials_path=tmp_path / "trials.csv")
     try:
         rt.command({"cmd": "heartbeat"})
@@ -41,13 +42,33 @@ def test_taught_pull_replays_exact_poses(cfg, tmp_path):
         rt.stop()
 
 
+def test_grip_action_never_pulls(cfg, tmp_path):
+    from larry.control.kinematics import ArmKinematics
+    from larry.control.mission import MissionController
+    from larry.control.safety import Supervisor
+    from larry.events import EventLog
+
+    ev = EventLog()
+    m = MissionController(cfg, ArmKinematics(cfg), Supervisor(cfg, ev), ev)
+    t = TaughtPoses(tmp_path / "t.json")
+    t.save("above_red", {1: 500, 2: 500, 3: 600, 4: 650, 5: 500, 6: 480})
+    t.save("grasp_red", {1: 500, 2: 500, 3: 640, 4: 700, 5: 520, 6: 480})
+    plan = m.build_taught_plan("red", t, None, "grip")
+    names = [s.name for s in plan.steps]
+    assert "grip the wire" in names and "release" in names and not any("pull" in n for n in names)
+    grip = plan.steps[names.index("grip the wire")]
+    release = plan.steps[names.index("release")]
+    assert grip.servos[1] == cfg["arm"]["gripper_closed"] and release.servos[1] == cfg["arm"]["gripper_open"]
+    assert grip.servos[4] == 700 and release.servos[4] == 700       # gripped AT the touch point, not moved away
+
+
 def test_taught_plan_requires_both_poses(cfg, tmp_path):
     rt = LarryRuntime(cfg, trials_path=tmp_path / "trials.csv")
     try:
         rt.command({"cmd": "heartbeat"})
         rt.command({"cmd": "teach_pose", "name": "above_blue"})
         assert not rt.command({"cmd": "run_taught", "colour": "blue"})["ok"]
-        assert "grasp" in rt.mission.last_reject
+        assert "TOUCH POINT" in rt.mission.last_reject
     finally:
         rt.stop()
 

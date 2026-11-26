@@ -118,11 +118,36 @@ class MissionController:
         s.append(Step("retreat home", dict(self.home), 1500))
         return plan
 
-    def build_taught_plan(self, colour: str, taught, track_id: int | None) -> Plan:
-        """Pull-a-wire sequence from TAUGHT servo poses (no inverse kinematics)."""
+    def build_taught_plan(self, colour: str, taught, track_id: int | None, action: str = "pull") -> Plan:
+        """Sequence from TAUGHT servo poses (no inverse kinematics).
+        action='touch': above -> touch point (slowly) -> hold -> lift off -> start. No grip, no pull.
+        action='pull' : above -> grasp -> close -> pull up -> bin/release -> start."""
         above, grasp = taught.get(f"above_{colour}"), taught.get(f"grasp_{colour}")
         if above is None or grasp is None:
-            raise PlanError(f"teach 'above' and 'grasp' poses for the {colour} wire first")
+            raise PlanError(f"teach the ABOVE and TOUCH POINT poses for the {colour} wire first")
+        if action == "grip":
+            # touch with open pincers, close on the wire, hold, open again - never pulls
+            closed = (taught.get("grip_closed") or {}).get(1, self.g_closed)
+            a_open, g_open, g_closed = dict(above), dict(grasp), dict(grasp)
+            a_open[1] = g_open[1] = self.g_open
+            g_closed[1] = closed
+            plan = Plan(f"tab_{colour}", track_id, (0.0, 0.0))
+            plan.steps += [Step("open pincers above the wire (taught)", a_open, max(1800, self.big_ms)),
+                           Step("lower to touch the wire (taught)", g_open, 2200),
+                           Step("grip the wire", g_closed, 1000),
+                           Step("hold the wire", g_closed, 2000),
+                           Step("release", g_open, 800),
+                           Step("lift off", a_open, 1500),
+                           Step("return to start", dict(self.home), max(1800, self.big_ms))]
+            return plan
+        if action == "touch":
+            plan = Plan(f"tab_{colour}", track_id, (0.0, 0.0))
+            plan.steps += [Step("move above the wire (taught)", dict(above), max(1800, self.big_ms)),
+                           Step("touch the wire (taught)", dict(grasp), 2200),
+                           Step("hold on the wire", dict(grasp), 1500),
+                           Step("lift off", dict(above), 1500),
+                           Step("return to start", dict(self.home), max(1800, self.big_ms))]
+            return plan
         closed = (taught.get("grip_closed") or {}).get(1, self.g_closed)
         opened = dict(above)
         opened[1] = self.g_open
@@ -153,19 +178,19 @@ class MissionController:
         s.append(Step("return to start", dict(self.home), max(1800, self.big_ms)))
         return plan
 
-    def select_taught(self, colour: str, taught, track_id: int | None) -> bool:
+    def select_taught(self, colour: str, taught, track_id: int | None, action: str = "pull") -> bool:
         if self.phase in (EXECUTING, PAUSED):
             self.events.add("warn", "MISSION", "cannot select a new target while executing")
             return False
         try:
-            plan = self.build_taught_plan(colour, taught, track_id)
+            plan = self.build_taught_plan(colour, taught, track_id, action)
         except PlanError as e:
             self.phase, self.plan, self.last_reject = REJECTED, None, str(e)
             self.events.add("warn", "MISSION", f"plan rejected: {e}")
             return False
         plan.token = self.sup.issue_approval_request()
         self.plan, self.phase, self.last_reject = plan, AWAITING_APPROVAL, None
-        self.events.add("info", "MISSION", f"TAUGHT pull of the {colour} wire - {len(plan.steps)} steps "
+        self.events.add("info", "MISSION", f"TAUGHT {action} of the {colour} wire - {len(plan.steps)} steps "
                                            f"awaiting operator approval")
         return True
 

@@ -461,8 +461,9 @@ function renderTaught(manualOk, s, m) {
   const tb = $("taught-table").querySelector("tbody");
   if (tb.dataset.h !== rows) { tb.innerHTML = rows; tb.dataset.h = rows; }
   const canRun = tel.mode === "assisted" && s.state === "NOMINAL" && !busy && m.phase !== "AWAITING_APPROVAL";
-  const runs = t.ready.map((c) => `<button class="btn pull" data-pull="${c}" ${canRun ? "" : "disabled"}>PULL ${c.toUpperCase()} WIRE</button>`).join("")
-    || `<span class="small dim">Teach ABOVE + GRASP for a wire to enable its PULL button.</span>`;
+  const verb = ((tel.defuse && tel.defuse.action) || "pull").toUpperCase();
+  const runs = t.ready.map((c) => `<button class="btn pull" data-pull="${c}" ${canRun ? "" : "disabled"}>${verb} ${c.toUpperCase()} WIRE</button>`).join("")
+    || `<span class="small dim">Teach ABOVE + TOUCH POINT for a wire to enable its ${verb} button.</span>`;
   const rr = $("taught-run");
   if (rr.dataset.h !== runs) { rr.innerHTML = runs; rr.dataset.h = runs; }
 }

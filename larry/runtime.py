@@ -360,6 +360,10 @@ class LarryRuntime:
     # ------------------------------------------------------------ commands
     def command(self, msg: dict) -> dict:
         cmd = msg.get("cmd")
+        # While FIND & TOUCH runs, only approve/deny/abort/E-STOP (and status) may interrupt it
+        if cmd not in ("heartbeat", "estop", "reset_estop", "resume", "abort", "approve", "deny", "end_trial") \
+                and self.auto.active:
+            return {"ok": False, "error": "Larry is busy with FIND & TOUCH - press ABORT or E-STOP first"}
         with self.lock:
             if cmd == "heartbeat":
                 self.sup.heartbeat()

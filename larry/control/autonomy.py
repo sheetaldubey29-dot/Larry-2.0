@@ -93,6 +93,9 @@ class FindAndTouch:
         self._worse = 0
         self._hold_until = 0.0
         self._last_move = None
+        self._prev_size = None
+        self._flips = 0
+        self._away = 0
 
     @property
     def active(self) -> bool:
@@ -448,13 +451,17 @@ class FindAndTouch:
             return
         self._last_err = None
         was_approach = bool(self._last_move and self.approach and self.approach[0] in self._last_move)
-        if was_approach and getattr(self, "_prev_size", None) is not None and getattr(self, "_sign_unsure", False):
-            if size < self._prev_size - 1.0:          # that step moved us AWAY: reverse direction
-                j, sgn = self.approach
-                self.approach = (j, -sgn)
-                self._sign_unsure = False
-            elif size > self._prev_size + 1.0:
-                self._sign_unsure = False
+        if was_approach and getattr(self, "_prev_size", None) is not None:
+            if size < self._prev_size * 0.93:          # that step moved us AWAY: reverse direction
+                self._away = getattr(self, "_away", 0) + 1
+                if self._away >= 1 and getattr(self, "_flips", 0) < 2:
+                    j, sgn = self.approach
+                    self.approach = (j, -sgn)
+                    self._flips = getattr(self, "_flips", 0) + 1
+                    self._away = 0
+                    self.rt.events.add("info", "LARRY", "That moved me away from the wire - reversing.")
+            elif size > self._prev_size * 1.03:
+                self._away = 0
         self._prev_size = size
         touched = (self.patch.scale >= self.touch_scale) if self.target.get("patch") \
             else size >= float(self.touch_size.get(self._src(), 100))

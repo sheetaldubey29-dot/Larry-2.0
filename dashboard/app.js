@@ -113,6 +113,8 @@ function renderSupervision(s, m) {
   ph.textContent = m.phase.replaceAll("_", " ");
   ph.className = { EXECUTING: "c-cyan", AWAITING_APPROVAL: "c-warn", PAUSED: "c-warn", COMPLETE: "c-ok", REJECTED: "c-bad", ABORTED: "c-warn" }[m.phase] || "";
   $("sv-reason").textContent = s.reason || m.reject_reason || (s.link_ok ? "—" : "operator link not established");
+  if (m.rehearsal_offset_cm > 0 && !s.reason && !m.reject_reason)
+    $("sv-reason").innerHTML = `<span class="c-warn">REHEARSAL MODE: all moves lifted +${m.rehearsal_offset_cm} cm (arm acts in mid-air)</span>`;
 
   const tc = $("sv-target");
   if (m.target) {

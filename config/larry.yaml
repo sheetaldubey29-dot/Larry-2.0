@@ -63,6 +63,10 @@ workspace:
   calibration_file: config/calibration.json
   table_z_cm: 0.0
   approach_height_cm: 6.0
+  # Rehearsal: lift EVERY planned waypoint by this many cm so the arm acts out
+  # the task in mid-air. Use ~8 for the first runs on the real arm, before the
+  # link lengths and calibration are measured. 0 = normal operation.
+  rehearsal_offset_cm: 0.0
   pull_distance_cm: 4.0
   safe_bin_xy_cm: [-14.0, 14.0]
 

@@ -26,6 +26,8 @@ def main() -> None:
     ap.add_argument("--weights", help="YOLO weights file, e.g. models/larry_yolo_real.pt")
     ap.add_argument("--cam", type=int, help="webcam index (0 = built-in, 1 = first USB camera)")
     ap.add_argument("--mount", choices=["overhead", "arm"], help="where the camera is mounted")
+    ap.add_argument("--rehearsal", type=float, metavar="CM",
+                    help="lift every planned move by CM (first tests on the real arm: 8)")
     ap.add_argument("--port", type=int)
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -38,6 +40,8 @@ def main() -> None:
         cfg["vision"]["detector"] = args.detector
     if args.weights:
         cfg["vision"]["weights"] = args.weights
+    if args.rehearsal is not None:
+        cfg["workspace"]["rehearsal_offset_cm"] = args.rehearsal
     if args.mount:
         cfg["vision"]["mount"] = args.mount
     if args.cam is not None:

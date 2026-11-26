@@ -49,6 +49,7 @@ class MissionController:
         self.approach_h = float(w["approach_height_cm"])
         self.pull = float(w["pull_distance_cm"])
         self.bin_xy = tuple(w["safe_bin_xy_cm"])
+        self.rehearsal = float(w.get("rehearsal_offset_cm", 0.0))
         self.g_open = int(cfg["arm"]["gripper_open"])
         self.g_closed = int(cfg["arm"]["gripper_closed"])
         self.home = dict(cfg["arm"]["home"])
@@ -62,6 +63,7 @@ class MissionController:
 
     # ---------------------------------------------------------------- planning
     def _pose(self, name: str, x: float, y: float, z: float, grip: int, ms: int, approach=False) -> Step:
+        z += self.rehearsal          # rehearsal mode: act the task out in mid-air
         sol = self.kin.solve_any(x, y, z)
         if sol is None:
             raise PlanError(f"'{name}' unreachable at ({x:.1f}, {y:.1f}, {z:.1f}) cm")
@@ -199,4 +201,5 @@ class MissionController:
             "steps": [] if not p else [{"name": s.name, "ms": s.duration_ms} for s in p.steps],
             "step_idx": self.step_idx,
             "reject_reason": self.last_reject,
+            "rehearsal_offset_cm": self.rehearsal,
         }

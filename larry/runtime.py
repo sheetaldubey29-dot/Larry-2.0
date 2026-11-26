@@ -27,7 +27,7 @@ from .hardware.sim_arm import SimArm
 from .metrics.trials import TrialLogger
 from .sim.world import SimWorld
 from .vision.camera import open_camera
-from .vision.detection import HSVBaseline, dominant_colour, make_detector
+from .vision.detection import HSVBaseline, WireEndDetector, dominant_colour, make_detector
 from .vision.tracker import Tracker
 
 log = logging.getLogger(__name__)
@@ -72,7 +72,7 @@ class LarryRuntime:
                 self.events.add("ok", "VISION", f"webcam {v.get('webcam_index', 0)} opened ({backend})")
         if self.source == "sim":
             self.world = SimWorld(self.calib, cfg["workspace"]["pull_distance_cm"])
-        self.detectors = {"hsv": HSVBaseline()}
+        self.detectors = {"hsv": HSVBaseline(), "wires": WireEndDetector()}
         try:
             det = make_detector(cfg, ROOT)
             self.detectors[det.name] = det

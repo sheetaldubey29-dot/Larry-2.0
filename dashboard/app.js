@@ -278,7 +278,8 @@ function renderDetections(v, m) {
     sg.innerHTML = `<span class="dim small">No clue card read${v.clue_colour === null ? "" : ""}</span>`;
   }
   const seg = $("det-seg");
-  const segHtml = v.detectors.map((d) => `<button data-det="${d}" class="${d === v.detector ? "on" : ""}">${d === "hsv" ? "HSV BASELINE" : d.toUpperCase()}</button>`).join("");
+  const DET_LABEL = { hsv: "HSV BASELINE", wires: "WIRE ENDS", yolo: "YOLO" };
+  const segHtml = v.detectors.map((d) => `<button data-det="${d}" class="${d === v.detector ? "on" : ""}">${DET_LABEL[d] || d.toUpperCase()}</button>`).join("");
   if (seg.dataset.h !== segHtml) { seg.innerHTML = segHtml; seg.dataset.h = segHtml; }
 }
 $("det-table").addEventListener("click", (ev) => {

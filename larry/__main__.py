@@ -22,7 +22,8 @@ def main() -> None:
     ap.add_argument("--config")
     ap.add_argument("--source", choices=["sim", "webcam"])
     ap.add_argument("--arm", choices=["auto", "xarm", "sim"])
-    ap.add_argument("--detector", choices=["auto", "yolo", "hsv"])
+    ap.add_argument("--detector", choices=["auto", "yolo", "hsv", "wires"],
+                    help="wires = jumper-wire connector finder for the real prop on a white sheet")
     ap.add_argument("--weights", help="YOLO weights file, e.g. models/larry_yolo_real.pt")
     ap.add_argument("--cam", type=int, help="webcam index (0 = built-in, 1 = first USB camera)")
     ap.add_argument("--mount", choices=["overhead", "arm"], help="where the camera is mounted")

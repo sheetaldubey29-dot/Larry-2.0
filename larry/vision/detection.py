@@ -75,6 +75,85 @@ class HSVBaseline:
         return out
 
 
+# --------------------------------------------------------------- Real jumper wires
+# Ranges measured from Larry's arm camera (icspring USB camera) on 2026-11-26:
+# Dupont jumper wires on a white sheet. The navy-blue wire is dark, so its
+# value floor is low.
+WIRE_HSV = {
+    "red": [((0, 90, 80), (12, 255, 255)), ((170, 90, 80), (180, 255, 255))],
+    "yellow": [((15, 80, 80), (35, 255, 255))],
+    "green": [((40, 80, 50), (85, 255, 255))],
+    "blue": [((100, 60, 25), (130, 255, 220))],
+}
+
+
+class WireEndDetector:
+    """Finds the black Dupont connector at the end of each jumper wire and names
+    it by the colour of the wire attached to it. The connector is the grab point.
+
+    Works on a LIGHT, PLAIN background (e.g. a white sheet), which is how Larry's
+    real prop is set up. It is classical image processing, not a trained model:
+    no learning, and on a busy or dark background it will fail.
+    Reports detections as tab_<colour> so the rest of Larry works unchanged.
+    """
+
+    name = "wires"
+
+    # Defaults tuned on two arm-camera frames (2026-11-26): 8 of 12 hand-marked
+    # connectors found, 2 false alarms, 0 colour mistakes. That is a sanity check,
+    # NOT a validated accuracy - measure it properly with labelled photos.
+    def __init__(self, dark_v: int = 35, min_area: int = 25, max_area: int = 2500,
+                 max_len: int = 90, ring_px: int = 9, min_colour_px: int = 12, min_aspect: float = 1.8):
+        self.dark_v, self.min_area, self.max_area = dark_v, min_area, max_area
+        self.min_aspect = min_aspect
+        self.max_len, self.ring_px, self.min_colour_px = max_len, ring_px, min_colour_px
+        self.open_k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+        self.ring_k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * ring_px + 1, 2 * ring_px + 1))
+        self.last_ms = 0.0
+
+    def detect(self, img: np.ndarray) -> list[Detection]:
+        t0 = time.perf_counter()
+        hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+        dark = cv2.inRange(hsv, np.array((0, 0, 0)), np.array((180, 255, self.dark_v)))
+        # opening removes thin dark lines (wires, shadows) and keeps chunky connectors
+        dark = cv2.morphologyEx(dark, cv2.MORPH_OPEN, self.open_k)
+        colour_masks = {}
+        for colour, ranges in WIRE_HSV.items():
+            m = np.zeros(hsv.shape[:2], np.uint8)
+            for lo, hi in ranges:
+                m |= cv2.inRange(hsv, np.array(lo), np.array(hi))
+            colour_masks[colour] = m
+        out: list[Detection] = []
+        n, labels, stats, _ = cv2.connectedComponentsWithStats(dark, connectivity=8)
+        h, w = dark.shape
+        for i in range(1, n):
+            x, y, bw, bh, area = stats[i]
+            if not (self.min_area <= area <= self.max_area) or max(bw, bh) > self.max_len:
+                continue
+            if x <= 1 or y <= 1 or x + bw >= w - 1 or y + bh >= h - 1:
+                continue  # cut off by the image edge (monitor, keyboard, cables)
+            # work on a small crop around the blob (whole-frame masks made this ~0.6 s/frame)
+            m = self.ring_px + 2
+            x0, y0, x1, y1 = max(0, x - m), max(0, y - m), min(w, x + bw + m), min(h, y + bh + m)
+            blob = (labels[y0:y1, x0:x1] == i).astype(np.uint8)
+            # connectors are elongated rectangles; wire crossings are X-shaped blobs
+            cnts, _ = cv2.findContours(blob, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            (_, _), (rw, rh), _ = cv2.minAreaRect(max(cnts, key=cv2.contourArea))
+            if max(rw, rh) / (min(rw, rh) + 1e-6) < self.min_aspect:
+                continue
+            ring = cv2.dilate(blob, self.ring_k) & (1 - blob)
+            counts = {c: int(cv2.countNonZero(cm[y0:y1, x0:x1] & (ring * 255))) for c, cm in colour_masks.items()}
+            colour, best = max(counts.items(), key=lambda kv: kv[1])
+            if best < self.min_colour_px:
+                continue
+            conf = min(1.0, best / (sum(counts.values()) + 1e-6) * min(1.0, best / 60))
+            pad = 6
+            out.append(Detection(f"tab_{colour}", float(conf),
+                                 (float(x - pad), float(y - pad), float(x + bw + pad), float(y + bh + pad))))
+        self.last_ms = (time.perf_counter() - t0) * 1000
+        return out
+
+
 # --------------------------------------------------------------- YOLO
 class YoloDetector:
     name = "yolo"
@@ -106,6 +185,8 @@ def make_detector(cfg: dict, root: Path):
     weights = Path(v["weights"])
     if not weights.is_absolute():
         weights = root / weights
+    if choice == "wires":
+        return WireEndDetector()
     if choice in ("auto", "yolo") and weights.exists():
         return YoloDetector(weights, conf=v.get("conf_threshold", 0.35))
     if choice == "yolo":

@@ -65,6 +65,27 @@ def test_calibration_roundtrip(tmp_path):
     assert Calibration.load(tmp_path / "cal.json").pixel_to_table(5, 5) == pytest.approx(c.pixel_to_table(5, 5))
 
 
+def test_xarm_driver_starts_targets_at_measured_positions(cfg, monkeypatch):
+    # regression: targets must not default to 500 on a real arm (first jog would jump)
+    import sys, types
+    from larry.hardware.xarm_driver import XArmDriver
+
+    class FakeController:
+        def __init__(self, _):
+            self.pos = {1: 657, 2: 496, 3: 491, 4: 707, 5: 504, 6: 493}
+
+        def getPosition(self, sid):
+            return self.pos[sid]
+
+        def getBatteryVoltage(self):
+            return 8.0
+
+    monkeypatch.setitem(sys.modules, "xarm", types.SimpleNamespace(Controller=FakeController))
+    drv = XArmDriver(cfg)
+    assert drv.connect()
+    assert drv.targets == {1: 657, 2: 496, 3: 491, 4: 707, 5: 504, 6: 493}
+
+
 def test_payload_matches_doc():
     # Doc: 25 kg*cm servo holds 5 lb (2.27 kg) only ~11 cm from the joint
     assert theoretical_payload_kg(11, 25.0) == pytest.approx(2.27, abs=0.01)

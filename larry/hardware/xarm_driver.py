@@ -35,6 +35,13 @@ class XArmDriver(ArmBackend):
 
             self._arm = xarm.Controller("USB")
             self._error = None
+            # Start from where the arm REALLY is. Otherwise targets default to the
+            # home pose (500) and the first jog would jump a joint from its real
+            # position to 500 +/- step - a large, sudden move.
+            self._read(force=True)
+            for sid, p in self._last_positions.items():
+                if p is not None:
+                    self.targets[sid] = int(p)
             return True
         except Exception as exc:  # device missing, hidapi missing, permission...
             self._arm = None

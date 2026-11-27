@@ -12,12 +12,12 @@ watched from a browser control station.
 > breadboard, a switch). There are no weapon, disruptor or targeting functions, and
 > none should be added. A human approves every move toward the device.
 
-## Demo film (2:27)
+## Demo film (2:34)
 
 [![Larry 2.0 demo film: click to watch](media/demo/larry-2.0-demo-film-poster.jpg)](media/demo/larry-2.0-demo-film.mp4)
 
 **🎬 [Watch the demo film](media/demo/larry-2.0-demo-film.mp4)** — why it matters → the problem →
-meet Larry → find → identify → human approval → teach and grip. Narrated, with Larry's own voice
+meet Larry → find → identify → human approval → teach and grip. Narrated by me, with Larry's own robot voice
 lines and real U.S. Department of Defense EOD footage (DVIDS, public domain; no DoD endorsement implied).
 
 ## The problem

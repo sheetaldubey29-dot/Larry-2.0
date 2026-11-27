@@ -1,6 +1,11 @@
 """Build the narrated Larry 2.0 demo film (Guardians Autonomous branding).
 
     python media/make_demo_film.py
+    python media/make_demo_film.py --voice media/voice      # narrator lines from your own recordings
+
+With --voice, narrator line N (numbered in media/voice/SCRIPT.md) is read from
+NN.wav / NN.m4a / NN.mp3 in that folder; silence is trimmed and the level evened out.
+Larry's lines, and any line without a recording, still use Piper.
 
 Inputs: the phone clips and screen recordings listed in SOURCES (edit paths if they move),
 the logo in media/brand/, and the Piper voice in %LOCALAPPDATA%/LarryVoices.
@@ -28,7 +33,9 @@ ROOT = Path(__file__).resolve().parent
 BUILD = ROOT / "build"
 OUT = ROOT / "demo" / "larry-2.0-demo-film.mp4"
 FF = imageio_ffmpeg.get_ffmpeg_exe()
-W, H, FPS, SR = 1920, 1080, 30, 22050
+W, H, FPS, SR = 1920, 1080, 30, 44100
+VOICE_DIR: Path | None = None   # set by --voice
+AUDIO_EXT = (".wav", ".m4a", ".mp3", ".aac", ".flac", ".ogg", ".mov", ".mp4")
 
 # ---- Guardians Autonomous brand
 NAVY, NAVY_D, SLATE, BLUE, LIGHT, WHITE = "#002047", "#0a1a39", "#303e4c", "#0074fe", "#f8fafb", "#ffffff"
@@ -67,7 +74,7 @@ CREDIT = "Footage: U.S. Department of Defense / DVIDS (public domain)"
 SECTIONS = [
     {"card": "intro", "lines": [
         "This is Larry two point oh, by Guardians Autonomous.",
-        "A human-supervised robot for bomb disposal training."]},
+        "A human-supervised bomb defusal robot."]},
     # Motion-graphics context section: one stat panel per narration line (kept to well-documented, general facts).
     {"title": "WHY IT MATTERS", "stats": [
         ("#1", "cause of U.S. combat deaths in Iraq and Afghanistan:", "improvised explosive devices"),
@@ -91,7 +98,7 @@ SECTIONS = [
         "The operator has to work it out from a video feed, during the most dangerous part of the job."]},
     {"title": "MEET LARRY", "clips": [("short", 2.6, 4.1), ("desk", 30, 40), ("wide", 9, 15)], "lines": [
         "Larry is a five axis robotic arm, with a camera mounted in its hand.",
-        "Our training device is an inert robot car, covered in coloured wires."]},
+        "Our test device is an inert robot car, covered in coloured wires."]},
     {"title": "THE CONTROL STATION", "clips": [("tour", 0, 9), ("teach", 0, 8)], "lines": [
         "Everything runs from the Larry control station.",
         "Live video, every joint, the battery, the safety status and a full event log, streamed from the real robot."]},
@@ -124,7 +131,7 @@ SECTIONS = [
 OUT_SHORT = ROOT / "demo" / "larry-2.0-demo-film-60s.mp4"
 SHORT_SECTIONS = [
     {"card": "intro", "lines": ["Larry two point oh, by Guardians Autonomous.",
-                                "A human-supervised robot for bomb disposal training."]},
+                                "A human-supervised bomb defusal robot."]},
     {"title": "WHY IT MATTERS", "stats": [
         ("#1", "cause of U.S. combat deaths in Iraq and Afghanistan:", "improvised explosive devices"),
         ("1000s", "of ground robots sent to war zones", "driven remotely, joystick and video only"),
@@ -136,7 +143,7 @@ SHORT_SECTIONS = [
         "The robots sent to help are remote controlled. A human still does all the seeing and thinking."]},
     {"title": "MEET LARRY", "clips": [("desk", 30, 40), ("wide", 9, 15)], "lines": [
         "Larry is a robot arm with a camera in his hand, and he understands what he sees.",
-        "Our training device is an inert robot car, covered in wires."]},
+        "Our test device is an inert robot car, covered in wires."]},
     {"title": "FIND AND IDENTIFY", "clips": [("find", 0, 50), ("find", 54, 66), ("wide", 26.5, 32.5)], "lines": [
         "Press one button, and Larry searches, finds the device, and picks out the trigger wire.",
         "LARRY: Device found. Looking at the wires.",
@@ -170,6 +177,32 @@ def synth(text: str, path: Path, larry: bool) -> float:
         af = "highpass=f=70,acompressor=threshold=-18dB:ratio=3:attack=10:release=200,volume=1.25"
     run(["-i", raw, "-af", af, "-ar", SR, "-ac", 1, path])
     raw.unlink()
+    with wave.open(str(path)) as w:
+        return w.getnframes() / w.getframerate()
+
+
+def narrator_lines(sections) -> list[str]:
+    """Narrator lines in film order; index + 1 is the recording number."""
+    return [ln for s in sections for ln in s["lines"] if not ln.startswith("LARRY:")]
+
+
+def recorded(n: int) -> Path | None:
+    if VOICE_DIR is None:
+        return None
+    for ext in AUDIO_EXT:
+        for name in (f"{n:02d}{ext}", f"{n}{ext}"):
+            if (VOICE_DIR / name).exists():
+                return VOICE_DIR / name
+    return None
+
+
+def use_recording(src: Path, path: Path) -> float:
+    """Clean up a recorded line: trim leading/trailing silence, de-rumble, compress, normalise."""
+    trim = "silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.08"
+    af = (f"{trim},areverse,{trim},areverse,highpass=f=80,"
+          "acompressor=threshold=-20dB:ratio=3:attack=8:release=180,"
+          "loudnorm=I=-20:TP=-2:LRA=9")
+    run(["-i", src, "-vn", "-af", af, "-ar", SR, "-ac", 1, path])
     with wave.open(str(path)) as w:
         return w.getnframes() / w.getframerate()
 
@@ -263,12 +296,12 @@ def png_card(kind: str, path: Path, light: bool):
     t = "LARRY 2.0"
     f = font(F_HEAD, 170)
     d.text(((W - d.textlength(t, font=f)) / 2, 380), t, font=f, fill=WHITE)
-    sub = ("Human-supervised EOD training robot" if kind == "intro"
+    sub = ("Human-supervised bomb defusal robot" if kind == "intro"
            else "Find it.   Confirm it.   Act safely.")
     f2 = font(F_HEAD, 52)
     d.text(((W - d.textlength(sub, font=f2)) / 2, 680), sub, font=f2, fill="#6fb3ff")
     f3 = font(F_HEAD, 30)
-    foot = "GUARDIANS AUTONOMOUS  ·  inert training prop  ·  every move approved by a human"
+    foot = "GUARDIANS AUTONOMOUS  ·  inert test prop  ·  every move approved by a human"
     d.text(((W - d.textlength(foot, font=f3)) / 2, 120), foot, font=f3, fill="#9fb1c7")   # top: subtitles use the bottom
     im.save(path)
 
@@ -472,18 +505,28 @@ def card_clip(kind: str, dur: float, path: Path, tmp: Path):
          "-t", dur, "-c:v", "libx264", "-preset", "veryfast", "-crf", 18, path])
 
 
-def section(idx: int, sec: dict) -> tuple[Path, Path, float]:
+def section(idx: int, sec: dict, first_num: int = 1) -> tuple[Path, Path, float]:
     tmp = BUILD / f"s{idx:02d}"
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(parents=True)
     # 1) narration for this section, with timings
     lead, gap, tail = 0.7, 0.35, 0.9
-    t, cues, wavs = lead, [], []
+    t, cues, wavs, num = lead, [], [], first_num
     for i, line in enumerate(sec["lines"]):
         larry = line.startswith("LARRY:")
         text = line[6:].strip() if larry else line
         w = tmp / f"line_{i}.wav"
-        d = synth(text, w, larry)
+        rec = None if larry else recorded(num)
+        if not larry:
+            num += 1
+        if rec:
+            print(f"[film]   line {num - 1:02d}: your recording {rec.name}", flush=True)
+            d = use_recording(rec, w)
+            caps = VOICE_DIR / "captions.json"   # optional: caption text matching how the line was actually read
+            if caps.exists():
+                text = json.loads(caps.read_text(encoding="utf-8")).get(str(num - 1), text)
+        else:
+            d = synth(text, w, larry)
         cues.append((t, t + d, text, larry))
         wavs.append((w, t))
         t += d + gap
@@ -544,16 +587,25 @@ def section(idx: int, sec: dict) -> tuple[Path, Path, float]:
 
 def main() -> None:
     import sys
+    global VOICE_DIR
     short = "--short" in sys.argv
     sections, out = (SHORT_SECTIONS, OUT_SHORT) if short else (SECTIONS, OUT)
+    if "--voice" in sys.argv:
+        VOICE_DIR = Path(sys.argv[sys.argv.index("--voice") + 1]).resolve()
+        if not VOICE_DIR.is_dir():
+            raise SystemExit(f"voice folder not found: {VOICE_DIR}")
+        out = out.with_name(out.stem + "-my-voice.mp4")
+        have = [n for n in range(1, len(narrator_lines(sections)) + 1) if recorded(n)]
+        print(f"[film] using {len(have)}/{len(narrator_lines(sections))} recordings from {VOICE_DIR}", flush=True)
     missing = [str(p) for p in SOURCES.values() if not p.exists()] + ([str(VOICE)] if not VOICE.exists() else [])
     if missing:
         raise SystemExit("missing inputs:\n  " + "\n  ".join(missing))
     BUILD.mkdir(exist_ok=True)
-    vids, auds, durs = [], [], []
+    vids, auds, durs, num = [], [], [], 1
     for i, sec in enumerate(sections):
         print(f"[film] section {i + 1}/{len(sections)}: {sec.get('title', sec.get('card'))}", flush=True)
-        v, a, d = section(i, sec)
+        v, a, d = section(i, sec, num)
+        num += sum(not ln.startswith("LARRY:") for ln in sec["lines"])
         vids.append(v)
         auds.append(a)
         durs.append(d)

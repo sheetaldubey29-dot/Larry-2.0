@@ -17,3 +17,9 @@ media/build/
 legacy/
 media/demo/*.mp4
 !media/demo/larry-2.0-demo-film.mp4
+
+# my own voice recordings (the narration is already in the film)
+media/voice/*.wav
+media/voice/*.m4a
+media/voice/*.mov
+media/voice/cuts.json
